@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Calendar, CalendarCheck, Check, Clock, Send, Eye, CheckCircle, XCircle, Plus, Edit3, AlertTriangle, RotateCcw, MapPin, Trash2, Package as PackageIcon } from "lucide-react";
+import { Calendar, CalendarCheck, Check, Clock, Send, Eye, CheckCircle, XCircle, Plus, Edit3, AlertTriangle, RotateCcw, MapPin, Trash2, Package as PackageIcon, Link2, MessageSquare } from "lucide-react";
+import { copyText, proposalLink, proposalText } from "@/lib/proposalLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SessionTypeBadge } from "@/components/portal/SessionTypeBadge";
 import { ProposalBuilder } from "@/components/portal/ProposalBuilder";
@@ -59,6 +60,20 @@ function AdminProposalsContent() {
   const [scheduleConflicts, setScheduleConflicts] = useState<any[]>([]);
   const [overrideConflicts, setOverrideConflicts] = useState(false);
   const [removeItem, setRemoveItem] = useState<any>(null);
+  const [copied, setCopied] = useState<'link' | 'text' | null>(null);
+
+  /** Copy the proposal link (or a ready to send text with it) for texting to the student or parent. */
+  const copyProposal = async (kind: 'link' | 'text') => {
+    if (!selectedProposal) return;
+    const link = proposalLink(selectedProposal.id);
+    const body = kind === 'link' ? link : proposalText(selectedProposal.student?.first_name, link);
+    if (await copyText(body)) {
+      setCopied(kind); setTimeout(() => setCopied(c => (c === kind ? null : c)), 2000);
+      toast.success(kind === 'link' ? 'Link copied' : 'Message copied, paste it in a text');
+    } else {
+      toast.error('Could not copy. Press and hold the link to copy it.');
+    }
+  };
   const [adding, setAdding] = useState(false);
   const [addDate, setAddDate] = useState('');
   const [addStart, setAddStart] = useState('');
@@ -516,6 +531,23 @@ function AdminProposalsContent() {
                   <Badge variant="outline" className="text-xs">
                     {selectedProposal.acceptance_mode === 'auto_schedule_on_accept' ? 'Auto-Schedule' : 'Pending Admin'}
                   </Badge>
+                </div>
+              </div>
+
+              {/* the link to text to the student or parent */}
+              <div className="rounded-md border p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium flex items-center gap-1"><Link2 className="h-3.5 w-3.5" /> Proposal link</p>
+                  <p className="text-[11px] text-muted-foreground">Opens this proposal after they sign in</p>
+                </div>
+                <p className="text-[11px] text-muted-foreground break-all select-all font-mono">{proposalLink(selectedProposal.id)}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="sm" className="min-h-[40px] gap-1 text-xs" onClick={() => copyProposal('link')}>
+                    {copied === 'link' ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />} {copied === 'link' ? 'Copied' : 'Copy link'}
+                  </Button>
+                  <Button variant="outline" size="sm" className="min-h-[40px] gap-1 text-xs" onClick={() => copyProposal('text')}>
+                    {copied === 'text' ? <Check className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />} {copied === 'text' ? 'Copied' : 'Copy text message'}
+                  </Button>
                 </div>
               </div>
 

@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { usePortalAuth } from "@/hooks/usePortalAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { PortalLayout } from "@/components/portal/PortalLayout";
@@ -52,6 +53,23 @@ function StudentProposalsContent() {
   const [editRequestLoading, setEditRequestLoading] = useState(false);
 
   useEffect(() => { if (user) fetchProposals(); }, [user]);
+
+  // A link from a text or email (?focus=<proposal id>) opens that proposal straight away, once.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusId = searchParams.get('focus') || searchParams.get('id');
+  const focusDone = useRef(false);
+  useEffect(() => {
+    if (!focusId || focusDone.current || loading || !user) return;
+    focusDone.current = true;
+    const hit = proposals.find(p => p.id === focusId);
+    if (hit) { openProposal(hit); return; }
+    // not in this account's list (a parent viewing their child, say): fetch it by id, which the database allows when it is theirs
+    supabase.from('schedule_proposals')
+      .select('*, instructor:profiles!schedule_proposals_instructor_id_fkey(*)')
+      .eq('id', focusId).maybeSingle()
+      .then(({ data }) => { if (data) openProposal(data); else toast.error('That proposal is not on this account. Sign in as the student it was sent to.'); });
+  }, [focusId, loading, proposals, user]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const clearFocus = () => { if (focusId) { const n = new URLSearchParams(searchParams); n.delete('focus'); n.delete('id'); setSearchParams(n, { replace: true }); } };
 
   const fetchProposals = async () => {
     const { data } = await supabase
@@ -246,7 +264,7 @@ function StudentProposalsContent() {
       )}
 
       {/* Proposal Detail Dialog */}
-      <Dialog open={!!selectedProposal} onOpenChange={(o) => { if (!o) setSelectedProposal(null); }}>
+      <Dialog open={!!selectedProposal} onOpenChange={(o) => { if (!o) { setSelectedProposal(null); clearFocus(); } }}>
         <DialogContent className="w-[min(95vw,560px)] max-h-[90vh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

@@ -114,7 +114,9 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
           if (path === '/' || path === '') {
             oauthHandled.v = true;
             setTimeout(() => {
-              window.location.href = '/login';
+              // back to the page they were heading for before Google (a proposal link, say), via the login page's own checks
+              let next = ''; try { next = sessionStorage.getItem('dk_after_login') || ''; sessionStorage.removeItem('dk_after_login'); } catch { /* private mode */ }
+              window.location.href = next ? `/login?redirect=${encodeURIComponent(next)}` : '/login';
             }, 500);
           }
         }
