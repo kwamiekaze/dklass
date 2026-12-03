@@ -2713,6 +2713,7 @@ export type Database = {
       sessions: {
         Row: {
           actual_minutes: number | null
+          batch_id: string | null
           cancel_penalty_applied: boolean
           cancel_penalty_hours: number
           cancellation_fee_waived: boolean
@@ -2751,6 +2752,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           actual_minutes?: number | null
+          batch_id?: string | null
           cancel_penalty_applied?: boolean
           cancel_penalty_hours?: number
           cancellation_fee_waived?: boolean
@@ -2788,6 +2790,7 @@ export type Database = {
         }
         Update: {
           actual_minutes?: number | null
+          batch_id?: string | null
           cancel_penalty_applied?: boolean
           cancel_penalty_hours?: number
           cancellation_fee_waived?: boolean
@@ -3038,6 +3041,7 @@ export type Database = {
             Args: { _session_id: string }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3084,6 +3088,7 @@ export type Database = {
             Args: { _override_conflicts: boolean; _session_id: string }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3142,6 +3147,7 @@ export type Database = {
         Args: { _reason: string; _session_id: string }
         Returns: {
           actual_minutes: number | null
+          batch_id: string | null
           cancel_penalty_applied: boolean
           cancel_penalty_hours: number
           cancellation_fee_waived: boolean
@@ -3210,6 +3216,7 @@ export type Database = {
         Args: { _session_id: string; _via?: string }
         Returns: {
           actual_minutes: number | null
+          batch_id: string | null
           cancel_penalty_applied: boolean
           cancel_penalty_hours: number
           cancellation_fee_waived: boolean
@@ -3289,6 +3296,7 @@ export type Database = {
             }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3341,6 +3349,7 @@ export type Database = {
             }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3393,6 +3402,7 @@ export type Database = {
             }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3445,6 +3455,7 @@ export type Database = {
             }
             Returns: {
               actual_minutes: number | null
+              batch_id: string | null
               cancel_penalty_applied: boolean
               cancel_penalty_hours: number
               cancellation_fee_waived: boolean
@@ -3487,6 +3498,60 @@ export type Database = {
               isSetofReturn: false
             }
           }
+      create_sessions_batch_admin: {
+        Args: {
+          _details?: Json
+          _instructor_id: string
+          _is_pending?: boolean
+          _items: Json
+          _override_conflicts?: boolean
+          _student_id: string
+        }
+        Returns: {
+          actual_minutes: number | null
+          batch_id: string | null
+          cancel_penalty_applied: boolean
+          cancel_penalty_hours: number
+          cancellation_fee_waived: boolean
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancelled_by_role: string | null
+          completed: boolean | null
+          completed_at: string | null
+          completed_by: string | null
+          conflict_override: boolean
+          created_at: string
+          created_by: string | null
+          dds_location: string | null
+          dropoff_address: string | null
+          duration_minutes: number
+          ends_at: string
+          hours_counted: boolean
+          hours_deducted_at: string | null
+          id: string
+          instructor_id: string
+          note_for_instructor: string | null
+          note_for_student: string | null
+          overridden_at: string | null
+          overridden_by: string | null
+          partial_reason: string | null
+          pickup_address: string | null
+          pickup_time: string | null
+          report_card_id: string | null
+          session_type: string
+          starts_at: string
+          status: string
+          student_id: string
+          suppress_student_notification: boolean
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "sessions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
@@ -3812,6 +3877,7 @@ export type Database = {
         Args: { _actual_minutes?: number; _reason: string; _session_id: string }
         Returns: {
           actual_minutes: number | null
+          batch_id: string | null
           cancel_penalty_applied: boolean
           cancel_penalty_hours: number
           cancellation_fee_waived: boolean
@@ -3922,6 +3988,7 @@ export type Database = {
         }
         Returns: {
           actual_minutes: number | null
+          batch_id: string | null
           cancel_penalty_applied: boolean
           cancel_penalty_hours: number
           cancellation_fee_waived: boolean
