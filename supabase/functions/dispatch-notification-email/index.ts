@@ -17,6 +17,13 @@ const TYPE_TO_PREF: Record<string, string> = {
   report_card: 'report_card',
   report_card_posted: 'report_card',
   session_partially_completed: 'lesson_scheduled',
+  sessions_batch_scheduled: 'lesson_scheduled',
+}
+
+function fmtLongDate(iso: string) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }).format(new Date(iso))
+  } catch { return '' }
 }
 
 function fmtDateTime(iso: string) {
@@ -55,8 +62,48 @@ Deno.serve(async (req) => {
     let templateData: Record<string, any> = { recipientName }
 
     const isPartial = notif.type === 'session_partially_completed'
+    const isBatch = notif.type === 'sessions_batch_scheduled'
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
-    if (isPartial) {
+    if (isBatch) {
+      // One email listing every session created together by create_sessions_batch_admin.
+      if (!notif.session_id) return json({ skip: 'no session' })
+      const { data: first } = await supabase.from('sessions').select('batch_id').eq('id', notif.session_id).maybeSingle()
+      if (!first?.batch_id) return json({ skip: 'no batch' })
+      const { data: rows } = await supabase.from('sessions').select('*')
+        .eq('batch_id', first.batch_id).in('status', ['scheduled', 'pending'])
+        .gt('starts_at', new Date().toISOString())
+        .order('starts_at', { ascending: true })
+      const list = rows || []
+      if (!list.length) return json({ skip: 'no upcoming sessions' })
+      const s0 = list[0]
+      const audience = notif.user_id === s0.student_id ? 'student' : (notif.user_id === s0.instructor_id ? 'instructor' : 'admin')
+      const pending = list.every((s: any) => s.status === 'pending')
+      // Pending holds only email the student (same as single pending slots).
+      if (pending && audience !== 'student') return json({ skip: 'pending batch, not student' })
+      const shown = pending ? list : list.filter((s: any) => s.status === 'scheduled')
+      const { data: stud } = await supabase.from('profiles').select('first_name,full_name').eq('id', s0.student_id).maybeSingle()
+      const { data: inst } = await supabase.from('profiles').select('first_name,full_name').eq('id', s0.instructor_id).maybeSingle()
+      templateName = 'lessons-scheduled-batch'
+      templateData = {
+        ...templateData,
+        audience,
+        pending,
+        instructorName: profileFirstName(inst as any),
+        studentName: profileFirstName(stud as any),
+        pickupAddress: s0.pickup_address || undefined,
+        dropoffAddress: s0.dropoff_address || undefined,
+        note: (audience === 'student' ? s0.note_for_student : s0.note_for_instructor) || undefined,
+        sessions: shown.map((s: any) => ({
+          dateLabel: fmtLongDate(s.starts_at),
+          timeLabel: fmtDateTime(s.starts_at).time,
+          durationMinutes: s.duration_minutes,
+          sessionType: s.session_type === 'testing' ? 'testing' : 'driving',
+          pickupTimeLabel: s.pickup_time ? fmtDateTime(s.pickup_time).time : undefined,
+          ddsLocation: s.dds_location || undefined,
+        })),
+      }
+    } else if (isPartial) {
       if (!notif.session_id) return new Response(JSON.stringify({ skip: 'no session' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
       const { data: s } = await supabase.from('sessions').select('*').eq('id', notif.session_id).maybeSingle()
       if (!s) return new Response(JSON.stringify({ skip: 'session missing' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })

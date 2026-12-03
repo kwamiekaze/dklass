@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Filter, User, Ban, Trash2 } from "lucide-react";
+import { Plus, Filter, User, Ban, Trash2, X, CalendarPlus } from "lucide-react";
 import { SessionTypeBadge } from "@/components/portal/SessionTypeBadge";
 import { format } from "date-fns";
 import { Session, Profile } from "@/types/portal";
@@ -77,6 +77,28 @@ function AdminScheduleContent() {
     is_pending: false,
   });
 
+  // Extra dates for a batch schedule (the main Date/Time fields are the first date)
+  type ExtraSlot = { date: string; start_time: string; pickup_time: string; duration_minutes: string };
+  const [extraSlots, setExtraSlots] = useState<ExtraSlot[]>([]);
+  const addExtraSlot = () => { setSessionConflictMsg(null); setExtraSlots(list => {
+    const prev = list[list.length - 1] || { date: formData.date, start_time: formData.start_time, pickup_time: formData.pickup_time, duration_minutes: formData.duration_minutes };
+    let nextDate = "";
+    if (prev.date) {
+      const d = new Date(`${prev.date}T12:00`);
+      d.setDate(d.getDate() + 7);
+      nextDate = format(d, 'yyyy-MM-dd');
+    }
+    return [...list, { date: nextDate, start_time: prev.start_time, pickup_time: prev.pickup_time, duration_minutes: prev.duration_minutes }];
+  }); };
+  const updateExtraSlot = (i: number, patch: Partial<ExtraSlot>) => {
+    setExtraSlots(list => list.map((x, j) => j === i ? { ...x, ...patch } : x));
+    setSessionConflictMsg(null);
+  };
+  const removeExtraSlot = (i: number) => {
+    setExtraSlots(list => list.filter((_, j) => j !== i));
+    setSessionConflictMsg(null);
+  };
+
   // Block form state
   const [blockForm, setBlockForm] = useState({
     title: "Unavailable",
@@ -135,7 +157,102 @@ function AdminScheduleContent() {
     [students, formData.student_id]
   );
 
+  const handleCreateBatch = async () => {
+    const slots = [
+      { date: formData.date, start_time: formData.start_time, pickup_time: formData.pickup_time, duration_minutes: formData.duration_minutes },
+      ...extraSlots,
+    ];
+    if (!formData.student_id || !formData.instructor_id || slots.some(x => !x.date || !x.start_time)) {
+      toast.error("Pick a student, an instructor, and a date and time for every row");
+      return;
+    }
+    if (formData.session_type === 'testing' && !formData.dds_location) {
+      toast.error("Please select a DDS testing location for the road test");
+      return;
+    }
+    const items = slots.map(x => {
+      const startsAt = new Date(`${x.date}T${x.start_time}`);
+      const dur = parseInt(x.duration_minutes);
+      return {
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + dur * 60000),
+        dur,
+        pickupIso: formData.session_type === 'testing' && x.pickup_time ? new Date(`${x.date}T${x.pickup_time}`).toISOString() : null,
+      };
+    }).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+
+    // Rows that overlap each other
+    const msgs: string[] = [];
+    for (let i = 1; i < items.length; i++) {
+      if (items[i].startsAt < items[i - 1].endsAt) {
+        msgs.push(`Two dates overlap: ${format(items[i - 1].startsAt, 'MMM d h:mm a')} and ${format(items[i].startsAt, 'MMM d h:mm a')}`);
+      }
+    }
+    if (msgs.length) {
+      toast.error(msgs[0]);
+      return;
+    }
+
+    // Pre-check each date against the calendar (UX; DB trigger is the hard rule)
+    const checks = await Promise.all(items.map(it => supabase.rpc('check_schedule_conflicts', {
+      _instructor_id: formData.instructor_id,
+      _student_id: formData.student_id,
+      _starts_at: it.startsAt.toISOString(),
+      _ends_at: it.endsAt.toISOString(),
+    })));
+    checks.forEach(({ data }, i) => {
+      const c: any = data?.[0];
+      if (c) msgs.push(`${format(items[i].startsAt, 'MMM d h:mm a')}: ${c.label} from ${format(new Date(c.starts_at), 'h:mm a')} to ${format(new Date(c.ends_at), 'h:mm a')}`);
+    });
+    if (msgs.length) {
+      const msg = msgs.join('\n');
+      setSessionConflictMsg(msg);
+      if (!(isAdmin && sessionOverride)) {
+        if (!isAdmin) toast.error(msgs[0]);
+        return;
+      }
+    } else {
+      setSessionConflictMsg(null);
+    }
+    const useOverride = isAdmin && sessionOverride && msgs.length > 0;
+
+    const { data: created, error } = await supabase.rpc('create_sessions_batch_admin' as any, {
+      _student_id: formData.student_id,
+      _instructor_id: formData.instructor_id,
+      _items: items.map(it => ({ starts_at: it.startsAt.toISOString(), duration_minutes: it.dur, pickup_time: it.pickupIso })),
+      _details: {
+        session_type: formData.session_type,
+        pickup_address: formData.pickup_address,
+        dropoff_address: formData.dropoff_address,
+        note_for_student: formData.note_for_student,
+        note_for_instructor: formData.note_for_instructor,
+        dds_location: formData.dds_location,
+      },
+      _is_pending: formData.is_pending,
+      _override_conflicts: useOverride,
+    } as any);
+    if (error) {
+      toast.error(`Failed to create sessions: ${error.message}`);
+      return;
+    }
+
+    // Road tests still get their DDS 2 GO instructions email per test
+    if (!formData.is_pending && formData.session_type === 'testing' && formData.dds_location) {
+      for (const s of ((created as any[]) || [])) {
+        supabase.functions.invoke('send-road-test-scheduling-emails', { body: { sessionId: s.id } })
+          .then(({ error: e }) => { if (e) toast.error(`Road test emails failed: ${e.message}`); });
+      }
+    }
+
+    const n = items.length;
+    toast.success(formData.is_pending ? `${n} pending slots created. One email sent.` : `${n} sessions scheduled. One email sent.`);
+    setDialogOpen(false);
+    resetForm();
+    fetchData();
+  };
+
   const handleCreateSession = async () => {
+    if (extraSlots.length > 0) return handleCreateBatch();
     if (!formData.student_id || !formData.instructor_id || !formData.date || !formData.start_time) {
       toast.error("Please fill in all required fields");
       return;
@@ -259,6 +376,7 @@ function AdminScheduleContent() {
     setFormData({ student_id: "", instructor_id: "", date: "", start_time: "", pickup_time: "", duration_minutes: "120", session_type: "driving", pickup_address: "", dropoff_address: "", note_for_student: "", note_for_instructor: "", dds_location: "", is_pending: false });
     setSessionConflictMsg(null);
     setSessionOverride(false);
+    setExtraSlots([]);
   };
 
   const openCreateFromSlot = (date: Date) => {
@@ -563,6 +681,54 @@ function AdminScheduleContent() {
                   )}
                 </div>
 
+                {!editingSession && (
+                  <div className="space-y-2">
+                    {extraSlots.map((x, i) => (
+                      <div key={i} className="rounded-md border border-border/70 bg-muted/20 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-muted-foreground">Date {i + 2}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeExtraSlot(i)}
+                            className="h-8 w-8 -mr-1 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            aria-label={`Remove date ${i + 2}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input type="date" value={x.date} onChange={e => updateExtraSlot(i, { date: e.target.value })} className="min-h-[44px]" aria-label="Date" />
+                          <Input type="time" step={60} value={x.start_time} onChange={e => updateExtraSlot(i, { start_time: e.target.value })} className="min-h-[44px]" aria-label={formData.session_type === 'testing' ? 'Road test start time' : 'Start time'} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {formData.session_type === 'testing' ? (
+                            <Input type="time" step={60} value={x.pickup_time} onChange={e => updateExtraSlot(i, { pickup_time: e.target.value })} className="min-h-[44px]" aria-label="Pickup time" title="Pickup time" />
+                          ) : null}
+                          <Select value={x.duration_minutes} onValueChange={v => updateExtraSlot(i, { duration_minutes: v })}>
+                            <SelectTrigger className={`min-h-[44px] ${formData.session_type === 'testing' ? '' : 'col-span-2'}`}><SelectValue /></SelectTrigger>
+                            <SelectContent className="bg-popover border z-50">
+                              <SelectItem value="30">30 min</SelectItem>
+                              <SelectItem value="60">1 hour</SelectItem>
+                              <SelectItem value="90">1.5 hours</SelectItem>
+                              <SelectItem value="120">2 hours</SelectItem>
+                              <SelectItem value="180">3 hours</SelectItem>
+                              <SelectItem value="240">4 hours</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    ))}
+                    <Button type="button" variant="outline" className="w-full min-h-[44px] border-dashed" onClick={addExtraSlot}>
+                      <CalendarPlus className="h-4 w-4 mr-2" /> Add another date
+                    </Button>
+                    {extraSlots.length > 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {extraSlots.length + 1} dates. Everything below applies to all of them, and the student gets one email listing every date.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {formData.session_type === 'testing' && (
                   <div className="space-y-2">
                     <Label className="text-sm">
@@ -636,7 +802,7 @@ function AdminScheduleContent() {
                 {sessionConflictMsg && (
                   <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm space-y-2">
                     <div className="font-medium text-destructive">Schedule conflict detected</div>
-                    <div className="text-xs text-destructive/90">{sessionConflictMsg}</div>
+                    <div className="text-xs text-destructive/90 whitespace-pre-line">{sessionConflictMsg}</div>
                     {isAdmin && (
                       <label className="flex items-start gap-2 mt-2 cursor-pointer">
                         <input
@@ -661,7 +827,9 @@ function AdminScheduleContent() {
                   onClick={handleCreateSession}
                   disabled={!!sessionConflictMsg && !(isAdmin && sessionOverride)}
                 >
-                  {formData.is_pending ? 'Create Pending Slot' : 'Create Session'}
+                  {extraSlots.length > 0
+                    ? (formData.is_pending ? `Create ${extraSlots.length + 1} Pending Slots` : `Schedule ${extraSlots.length + 1} Sessions`)
+                    : (formData.is_pending ? 'Create Pending Slot' : 'Create Session')}
                 </Button>
               </div>
             </DialogContent>
