@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Calendar, CalendarCheck, Check, Clock, Send, Eye, CheckCircle, XCircle, Plus, Edit3, AlertTriangle, RotateCcw, MapPin, Trash2, Package as PackageIcon, Link2, MessageSquare } from "lucide-react";
+import { Calendar, CalendarCheck, Check, Clock, Send, Eye, CheckCircle, XCircle, Plus, Edit3, AlertTriangle, RotateCcw, MapPin, Trash2, Package as PackageIcon, Link2, MessageSquare, Ban } from "lucide-react";
 import { copyText, proposalLink, proposalText } from "@/lib/proposalLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SessionTypeBadge } from "@/components/portal/SessionTypeBadge";
@@ -61,6 +61,33 @@ function AdminProposalsContent() {
   const [overrideConflicts, setOverrideConflicts] = useState(false);
   const [removeItem, setRemoveItem] = useState<any>(null);
   const [copied, setCopied] = useState<'link' | 'text' | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  /**
+   * Cancel a proposal quietly: the proposal and its unscheduled dates are marked cancelled and nothing else happens. No email,
+   * no notification, no edge function. Sessions already created from it (a partly scheduled proposal) are left as they are.
+   */
+  const cancelProposal = async () => {
+    if (!selectedProposal) return;
+    setCancelling(true);
+    try {
+      const { error } = await supabase.from('schedule_proposals').update({ proposal_status: 'cancelled' }).eq('id', selectedProposal.id);
+      if (error) throw error;
+      const { error: iErr } = await supabase.from('schedule_proposal_items').update({ item_status: 'cancelled' }).eq('proposal_id', selectedProposal.id).is('created_session_id', null);
+      if (iErr) throw iErr;
+      const next = { ...selectedProposal, proposal_status: 'cancelled' };
+      setProposals(prev => prev.map(p => (p.id === next.id ? { ...p, proposal_status: 'cancelled' } : p)));
+      setCancelOpen(false);
+      setAdding(false); setEditingPkg(false); setEditingItemId(null);
+      await openProposal(next);
+      toast.success('Proposal cancelled. No email was sent.');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to cancel proposal');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   /** Copy the proposal link (or a ready to send text with it) for texting to the student or parent. */
   const copyProposal = async (kind: 'link' | 'text') => {
@@ -371,6 +398,7 @@ function AdminProposalsContent() {
       case 'pending_admin_finalize': return 'bg-orange-500/10 text-orange-500';
       case 'auto_scheduled': case 'finalized': case 'revised_and_finalized': return 'bg-green-500/10 text-green-500';
       case 'declined': return 'bg-destructive/10 text-destructive';
+      case 'cancelled': return 'bg-muted text-muted-foreground line-through decoration-1';
       case 'edit_requested': return 'bg-yellow-500/10 text-yellow-500';
       case 'under_revision': return 'bg-purple-500/10 text-purple-500';
       case 'revised_and_resent': return 'bg-blue-500/10 text-blue-500';
@@ -386,6 +414,7 @@ function AdminProposalsContent() {
       case 'auto_scheduled': return 'Auto-Scheduled';
       case 'finalized': case 'revised_and_finalized': return 'Finalized';
       case 'declined': return 'Declined';
+      case 'cancelled': return 'Cancelled';
       case 'edit_requested': return 'Edit Requested';
       case 'under_revision': return 'Under Revision';
       case 'revised_and_resent': return 'Revised & Resent';
@@ -397,7 +426,7 @@ function AdminProposalsContent() {
   const pendingProposals = proposals.filter(p => p.proposal_status === 'pending_admin_finalize');
   const editRequestedProposals = proposals.filter(p => ['edit_requested', 'under_revision'].includes(p.proposal_status));
   const activeProposals = proposals.filter(p => ['sent', 'revised_and_resent'].includes(p.proposal_status));
-  const completedProposals = proposals.filter(p => ['auto_scheduled', 'finalized', 'revised_and_finalized', 'declined', 'partially_scheduled', 'partially_finalized'].includes(p.proposal_status));
+  const completedProposals = proposals.filter(p => ['auto_scheduled', 'finalized', 'revised_and_finalized', 'declined', 'cancelled', 'partially_scheduled', 'partially_finalized'].includes(p.proposal_status));
 
   const renderProposalCard = (p: any) => (
     <Card key={p.id} className="portal-card cursor-pointer hover:border-primary/50 transition-colors" onClick={() => openProposal(p)}>
@@ -857,11 +886,42 @@ function AdminProposalsContent() {
                   </div>
                 )}
 
+                {/* Cancel quietly: no email, no notification */}
+                {['sent', 'revised_and_resent', 'edit_requested', 'under_revision', 'pending_admin_finalize', 'partially_scheduled', 'partially_finalized'].includes(selectedProposal.proposal_status) && (
+                  <div className="space-y-1">
+                    <Button variant="ghost" className="w-full min-h-[44px] gap-2 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setCancelOpen(true)}>
+                      <Ban className="h-4 w-4" /> Cancel proposal
+                    </Button>
+                    <p className="text-xs text-muted-foreground text-center">Withdraws it without emailing or notifying anyone.</p>
+                  </div>
+                )}
+                {selectedProposal.proposal_status === 'cancelled' && (
+                  <p className="text-xs text-muted-foreground text-center rounded-md border border-dashed p-3">This proposal was cancelled. The student can no longer accept it. No email was sent.</p>
+                )}
+
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={cancelOpen} onOpenChange={(o) => { if (!cancelling) setCancelOpen(o); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this proposal?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {selectedProposal ? getDisplayName(selectedProposal.student, 'The student') : 'The student'} will no longer be able to accept it, and its link will show it as cancelled.
+              No email or notification is sent.{selectedProposal && ['partially_scheduled', 'partially_finalized'].includes(selectedProposal.proposal_status) ? ' Sessions already scheduled from it stay on the calendar.' : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelling}>Keep proposal</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); cancelProposal(); }} disabled={cancelling} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {cancelling ? 'Cancelling…' : 'Cancel proposal'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Confirm finalize & schedule */}
       <Dialog open={scheduleConfirmOpen} onOpenChange={(o) => { if (!finalizing) setScheduleConfirmOpen(o); }}>

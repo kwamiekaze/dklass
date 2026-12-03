@@ -203,6 +203,7 @@ function StudentProposalsContent() {
       case 'pending_admin_finalize': return 'bg-orange-500/10 text-orange-500';
       case 'auto_scheduled': case 'finalized': case 'revised_and_finalized': return 'bg-green-500/10 text-green-500';
       case 'declined': return 'bg-destructive/10 text-destructive';
+      case 'cancelled': return 'bg-muted text-muted-foreground';
       case 'edit_requested': case 'under_revision': return 'bg-yellow-500/10 text-yellow-500';
       default: return 'bg-muted text-muted-foreground';
     }
@@ -216,6 +217,7 @@ function StudentProposalsContent() {
       case 'auto_scheduled': return 'Scheduled';
       case 'finalized': case 'revised_and_finalized': return 'Finalized';
       case 'declined': return 'Declined';
+      case 'cancelled': return 'Cancelled';
       case 'edit_requested': return 'Edit Requested';
       case 'under_revision': return 'Under Revision';
       case 'partially_scheduled': return 'Partially Scheduled';
@@ -294,7 +296,7 @@ function StudentProposalsContent() {
               )}
 
               {/* Payment CTA — show for any active/pending/finalized proposal */}
-              {items.length > 0 && !['declined'].includes(selectedProposal.proposal_status) && (() => {
+              {items.length > 0 && !['declined', 'cancelled'].includes(selectedProposal.proposal_status) && (() => {
                 const { totalHours, includesRoadTest } = sumProposalHours(items as any);
                 const { pkgs, totalPrice } = resolveProposalPackages({
                   packageId: selectedProposal.package_id,
@@ -337,6 +339,15 @@ function StudentProposalsContent() {
                     {selectedProposal.acceptance_mode === 'auto_schedule_on_accept'
                       ? 'After you accept, these dates will be added directly to your schedule.'
                       : 'After you accept, these dates will be marked as pending until an admin finalizes your schedule.'}
+                  </CardContent>
+                </Card>
+              )}
+
+              {selectedProposal.proposal_status === 'cancelled' && (
+                <Card className="border-dashed">
+                  <CardContent className="p-3 text-sm">
+                    <p className="text-xs font-medium mb-1">This schedule was cancelled</p>
+                    <p className="text-muted-foreground text-xs">It can no longer be accepted. Call 404-404-5820 if you have questions.</p>
                   </CardContent>
                 </Card>
               )}
