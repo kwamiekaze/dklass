@@ -334,6 +334,7 @@ async function handleDecline(supabase: any, userId: string, userRole: string, pr
   const { data: proposal } = await supabase.from('schedule_proposals').select('*').eq('id', proposalId).single()
   if (!proposal) throw new Error('Proposal not found')
   if (proposal.student_id !== userId) throw new Error('Not authorized')
+  if (proposal.proposal_status === 'cancelled') throw new Error('This proposal was cancelled')
 
   await supabase.from('schedule_proposals')
     .update({ proposal_status: 'declined', declined_at: new Date().toISOString() })
@@ -373,8 +374,9 @@ async function handleFinalize(
 
   const { data: proposal } = await supabase.from('schedule_proposals').select('*').eq('id', proposalId).single()
   if (!proposal) throw new Error('Proposal not found')
+  if (proposal.proposal_status === 'cancelled') throw new Error('This proposal was cancelled')
 
-  if (isAdminSchedule && ['finalized', 'revised_and_finalized', 'auto_scheduled', 'declined'].includes(proposal.proposal_status)) {
+  if (isAdminSchedule && ['finalized', 'revised_and_finalized', 'auto_scheduled', 'declined', 'cancelled'].includes(proposal.proposal_status)) {
     throw new Error('This proposal can no longer be finalized')
   }
 

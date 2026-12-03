@@ -30,7 +30,10 @@ export function ProtectedRoute({
 
   // Not logged in - redirect to login
   if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    // keep where they were going (a proposal link from a text, say) so the login page sends them back there
+    const back = location.pathname + location.search;
+    const to = back && back !== '/' && back.startsWith('/') && !back.startsWith('//') ? `/login?redirect=${encodeURIComponent(back)}` : '/login';
+    return <Navigate to={to} state={{ from: location }} replace />;
   }
 
   // Profile still loading or missing - show setup message with retry

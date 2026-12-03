@@ -55,8 +55,11 @@ export default function Login() {
 
     // If there's a redirect URL and user is authorized, go there
     if (redirectUrl) {
-      navigate(decodeURIComponent(redirectUrl));
-      return;
+      const to = decodeURIComponent(redirectUrl);
+      // only paths inside this site, and only the area this role can open (a student link sent to an admin goes to the admin home)
+      const inside = to.startsWith('/') && !to.startsWith('//');
+      const allowed = !to.startsWith('/student') || role === 'student';
+      if (inside && allowed) { navigate(to); return; }
     }
 
     switch (role) {
@@ -201,7 +204,7 @@ export default function Login() {
                 setIsGoogleLoading(true);
                 setError("");
                 try {
-                  try { sessionStorage.setItem("dk_oauth_pending", "1"); } catch { /* private mode */ }
+                  try { sessionStorage.setItem("dk_oauth_pending", "1"); if (redirectUrl) sessionStorage.setItem("dk_after_login", redirectUrl); } catch { /* private mode */ }
       const { error } = await lovable.auth.signInWithOAuth("google", {
                     redirect_uri: window.location.origin,
                   });
