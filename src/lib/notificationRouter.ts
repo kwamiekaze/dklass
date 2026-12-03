@@ -64,6 +64,7 @@ export function resolveNotificationRoute(
       return { path: dashboardPath };
 
     case 'session_created':
+    case 'sessions_batch_scheduled':
     case 'session_scheduled':
     case 'session_assigned':
     case 'session_cancelled':
