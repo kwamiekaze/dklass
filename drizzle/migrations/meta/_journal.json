@@ -64,6 +64,13 @@
       "when": 1796320808212,
       "tag": "0008_batch_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796323803799,
+      "tag": "0009_allow_sessions_batch_scheduled_notification",
+      "breakpoints": true
     }
   ]
 }
