@@ -29,30 +29,20 @@ export function LeaderboardModal({ onClose }: Props) {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const { data: userRes } = await supabase.auth.getUser();
-      if (!cancelled) setMe(userRes.user?.id ?? null);
-      const [{ data: scores }, { data: guests }] = await Promise.all([
-        supabase
-          .from('game_scores')
-          .select('user_id, display_name, level_id, score, grade, difficulty')
-          .order('score', { ascending: false }),
-        supabase
-          .from('guest_scores')
-          .select('id, display_name, level_id, score, grade, difficulty')
-          .order('score', { ascending: false })
-          .limit(500),
-      ]);
-      const merged: Row[] = [
-        ...(((scores as any[]) ?? []) as Row[]),
-        ...(((guests as any[]) ?? []).map((g) => ({
-          user_id: `guest:${g.id}`,
-          display_name: g.display_name,
-          level_id: g.level_id,
-          score: g.score,
-          grade: g.grade,
-          difficulty: g.difficulty as Difficulty,
-        }))),
-      ];
+      // High scores come from one public function that never exposes account ids or emails.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any).rpc('get_game_leaderboard');
+      const list = ((data as any[]) ?? []);
+      const mine = list.find((r) => r.is_mine);
+      if (!cancelled) setMe(mine?.player_key ?? null);
+      const merged: Row[] = list.map((r) => ({
+        user_id: r.player_key,
+        display_name: r.display_name,
+        level_id: r.level_id,
+        score: r.score,
+        grade: r.grade,
+        difficulty: r.difficulty as Difficulty,
+      }));
       if (!cancelled) {
         setRows(merged);
         setLoading(false);
