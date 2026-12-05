@@ -496,7 +496,7 @@ async function handleFinalize(
       try {
         await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${anonKey}` },
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
           body: JSON.stringify({
             templateName: 'lesson-scheduled',
             recipientEmail: email,

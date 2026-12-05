@@ -26,9 +26,8 @@ function generateToken(): string {
     .join('')
 }
 
-// Auth note: this function uses verify_jwt = true in config.toml, so Supabase's
-// gateway validates the caller's JWT (anon or service_role) before the request
-// reaches this code. No in-function auth check is needed.
+// Auth note: verify_jwt = true validates the JWT signature at the gateway;
+// the in-function gate below additionally requires service_role or a staff user.
 
 Deno.serve(async (req) => {
   // Handle CORS preflight
@@ -48,6 +47,36 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     )
+  }
+
+  // Auth gate: only the backend (service role) or signed-in staff may send.
+  // The public anon key is NOT enough — it ships in the website bundle.
+  const authHeader = req.headers.get('Authorization') ?? ''
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
+  const deny = () =>
+    new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  if (!token) return deny()
+  if (token !== supabaseServiceKey) {
+    let isService = false
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+      isService = payload?.role === 'service_role'
+    } catch { /* not a JWT */ }
+    if (!isService) {
+      const authClient = createClient(supabaseUrl, supabaseServiceKey)
+      const { data: userData, error: userErr } = await authClient.auth.getUser(token)
+      if (userErr || !userData?.user) return deny()
+      const { data: roles } = await authClient
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', userData.user.id)
+        .in('role', ['admin', 'staff', 'instructor'])
+        .limit(1)
+      if (!roles || roles.length === 0) return deny()
+    }
   }
 
   // Parse request body
