@@ -1,77 +1,147 @@
-# Multiplayer "Star Rush" — Plan
+# Current security findings (read-only, nothing changed)
 
-## What already exists (don't rebuild)
+The saved scan has **20 findings**, not 6: 3 critical, 10 warnings, 7 info. The "6" on the publish screen likely counts only part of them.
 
-A working multiplayer scaffold is already in the repo under `src/games/roadtest/multiplayer/` (~1,300 LOC) and `supabase/migrations/20260705053945_*.sql`. It covers most of your spec:
+## 1. Anyone can read every record in game_scores
 
-- **Backend tables**: `game_matches` (code, host_id, status, seed, duration_s) and `game_match_players` (match_id, user_id, display_name, color, stars). RLS policies scoped to auth.uid + match membership. Both tables are in the `supabase_realtime` publication.
-- **Realtime**: Supabase Realtime **Broadcast** at ~10 Hz for `{x, y, angle, speed, stars}` per player, plus **Presence** for join/leave and stale-row detection. `star_taken` events sync pickups.
-- **Deterministic shared world**: `worldGen.ts` builds a 6×6 grid city from the match `seed` using a mulberry32 PRNG so every client renders identical roads, obstacles, and star spawn points.
-- **Lobby**: `MultiplayerLobby.tsx` — host creates a match, gets a 4-char code, picks a duration from **three preset chips (2/3/5 min)**, up to 5 unique-color slots. Others join by code.
-- **Round loop**: shared 3-2-1 countdown, live scoreboard, countdown timer, `star_taken` broadcast, `Podium.tsx` with gold/silver/bronze + rematch.
-- **Star economy** (already in `MultiplayerScene.ts`): pickup +1, crash −3 and scatters, traffic-light violation −2, speeding −1. Star count is floored at 0.
+- Severity: Critical
+- ID: `lov_db_rls_tautology_permissive_v1_8284126e0f773d18`
+- Refers to: `public|game_scores`
+- Description: An access rule on game_scores lets anyone read every record in it, with no limit on which ones they can see.
 
-## Real gaps vs. your new spec
+## 2. An access rule on guest_scores lets everything through
 
-| # | Your requirement | Status | Gap |
-|---|---|---|---|
-| 1 | Public list of open lobbies (not just code) | ❌ | Add a "Join a public match" screen listing `game_matches` where `status='lobby'` and player-count < 5 |
-| 2 | Host sets the time limit | ⚠️ Partial | Currently three preset chips; upgrade to a free-form 1–10 min picker (still stored in `duration_s`) |
-| 3 | Star loss on all traffic violations | ✅ Coded | Verify in a live 2-tab test; adjust penalties if too harsh/soft |
-| 4 | Up to 5 players cap | ✅ | Enforced in lobby; add a server-side guard via `check_join_allowed` RPC to prevent race on the 5-slot cap |
-| 5 | "Open world" feel | ⚠️ | Existing city is a fine 6×6 grid; polish pass (more star density, mini-map, camera smoothing) will make it feel bigger |
-| 6 | Mobile fit | ⚠️ | Test scoreboard + timer at 390px; likely needs 1–2 CSS tweaks |
-| 7 | Broaden access | ⚠️ | Currently gated to admin+instructor at `/simulator`. Confirm you want to open the multiplayer entry to **all logged-in students** (single-player is already opened per prior request) |
+- Severity: Critical
+- ID: `lov_db_rls_tautology_permissive_v1_eedd3aa91b6528f1`
+- Refers to: `public|guest_scores`
+- Description: An access rule on guest_scores lets the people it covers read every record in it, but other limits on it decide what they can actually reach.
 
-## Stages, in order
+## 3. A rule lets whoever signs up download files in profile-media
 
-**Stage A — Audit & fix (must-do before opening it up)**
-1. Two-tab live playtest: host + join, confirm world sync, star pickup sync, violation penalties, timer end → podium.
-2. Fix any bugs surfaced (typical: presence race on the countdown, colors not unique, timer drift).
+- Severity: Critical
+- ID: `lov_db_storage_objects_owner_unbound_v1_d8297b4dc4843c1e`
+- Refers to: `storage|objects|View own or permitted profile media`
+- Description: On its own, this file storage rule lets whoever signs up download the files it covers in profile-media regardless of who uploaded them.
 
-**Stage B — Public matchmaking**
-3. Add a `PublicMatchList` component that polls (or realtime-subscribes to) open lobbies filtered by `status='lobby'` and current player-count < 5.
-4. Add a `SECURITY DEFINER` RPC `join_open_match(match_code)` that atomically re-checks status+capacity to close the join-race.
+## 4. People can choose a password that is already leaked
 
-**Stage C — Host-configurable time limit**
-5. Replace the three duration chips with a numeric stepper (60s–600s, 30s increments). No schema change — `duration_s` is already int.
+- Severity: Warning
+- ID: `lov_db_auth_leaked_password_protection_v1`
+- Refers to: `whole project (sign-in setting)`
+- Description: Your app does not check new or changed passwords against known leaks, so people can pick passwords that attackers already have on their lists.
 
-**Stage D — Feel & polish**
-6. Increase star density and add a corner mini-map showing all 5 players + star clusters.
-7. Camera smoothing / follow lerp; violation flash on the offending player only.
-8. Mobile CSS pass at 390px.
+## 5. Caller input shapes the commands admin_search_leads runs
 
-**Stage E — Access & release**
-9. If you want students in, remove the `/simulator` role gate specifically for the multiplayer entry point (keep single-player rules per your existing memory).
-10. Add a "Last 10 matches" summary on the student profile so admins/instructors can see who played and the outcomes (uses existing `game_match_players.stars`).
+- Severity: Warning
+- ID: `lov_db_function_definer_executable_v1_9f1c8ede3630967e`
+- Refers to: `public|admin_search_leads|text,text,text,text,int4,int4,date,date,text,text`
+- Description: The function admin_search_leads assembles database commands from what whoever signs up passes in, so a crafted value can change what it runs.
 
-## Backend approach (unchanged, already correct)
+## 6. Function move_to_dlq could run someone else's code
 
-- **Supabase Realtime Broadcast** for position/state (cheap, ephemeral, not persisted).
-- **Supabase Realtime Presence** for connect/disconnect + "who's in the lobby."
-- **Postgres tables** only for durable state: the match record, the player roster, and final scores. That is exactly the current design and it's the right one — no need to introduce a separate WebSocket server.
-- **Client-trust** model for now (each client reports its own position and star count). Called out in code; hardening (server-authoritative validation via an edge function) is a separate later stage if cheating becomes a real concern.
+- Severity: Warning
+- ID: `lov_db_function_search_path_mutable_v1_5ef4abd480f414df`
+- Refers to: `public|move_to_dlq|text,text,int8,jsonb`
+- Description: The database function move_to_dlq runs with its owner's permissions but does not pin where it looks things up, so someone who can add their own tables or functions could make it run their code.
 
-## Credit / message estimate
+## 7. Function read_email_batch could run someone else's code
 
-These are rough; multiplayer testing usually needs a couple of iteration rounds because bugs only surface with two live tabs.
+- Severity: Warning
+- ID: `lov_db_function_search_path_mutable_v1_8eae1cb03578df02`
+- Refers to: `public|read_email_batch|text,int4,int4`
+- Description: The database function read_email_batch runs with its owner's permissions but does not pin where it looks things up, so someone who can add their own tables or functions could make it run their code.
 
-| Stage | Realistic message range |
-|---|---|
-| A — Audit & bug-fix pass (2-tab test + likely 2 fixes) | 6 – 12 |
-| B — Public lobby list + atomic-join RPC (1 migration + 1 component) | 5 – 8 |
-| C — Free-form time picker | 1 – 2 |
-| D — Star density + mini-map + camera + mobile polish | 8 – 14 |
-| E — Access change + player history summary | 4 – 7 |
-| **Total** | **~24 – 43 messages** |
+## 8. Function enqueue_email could run someone else's code
 
-Two things swing it:
-- If Stage A turns up a Realtime desync bug (e.g. seed drift, presence flapping), add ~5 messages.
-- If you want server-authoritative anti-cheat later, that's another ~10–15 on top (edge function + score reconciliation).
+- Severity: Warning
+- ID: `lov_db_function_search_path_mutable_v1_e5a95517a33a948d`
+- Refers to: `public|enqueue_email|text,jsonb`
+- Description: The database function enqueue_email runs with its owner's permissions but does not pin where it looks things up, so someone who can add their own tables or functions could make it run their code.
 
-## Assumptions worth confirming before I build
+## 9. Function delete_email could run someone else's code
 
-1. Multiplayer entry stays at `/simulator` under the existing role gate, OR opens to all logged-in students (please pick).
-2. Time limit range: **60s–600s in 30s steps** is fine, or do you want different bounds?
-3. Public lobby list should be visible to any logged-in player who can enter the game — no separate "friends only" mode.
-4. Rematch reuses the same seed, or generates a new one? (Current code resets scores but keeps the seed.)
+- Severity: Warning
+- ID: `lov_db_function_search_path_mutable_v1_ebfa8cf250d6fb90`
+- Refers to: `public|delete_email|text,int8`
+- Description: The database function delete_email runs with its owner's permissions but does not pin where it looks things up, so someone who can add their own tables or functions could make it run their code.
+
+## 10. Anyone can add any record to game_feedback
+
+- Severity: Warning
+- ID: `lov_db_rls_tautology_permissive_v1_bf7a0911bd5cedf5`
+- Refers to: `public|game_feedback`
+- Description: An access rule on game_feedback lets anyone add any record to it without any check on what it contains.
+
+## 11. Anyone can add any record to contact_submissions
+
+- Severity: Warning
+- ID: `lov_db_rls_tautology_permissive_v1_ebb15cae22a73444`
+- Refers to: `public|contact_submissions`
+- Description: An access rule on contact_submissions lets anyone add any record to it without any check on what it contains.
+
+## 12. A rule lets anyone add files to contact-attachments
+
+- Severity: Warning
+- ID: `lov_db_storage_objects_owner_unbound_v1_6258666398d6e87e`
+- Refers to: `storage|objects|Anyone can upload attachments`
+- Description: On its own, this file storage rule lets anyone upload files into contact-attachments without keeping each person's uploads apart from other people's files.
+
+## 13. A rule lets anyone add files to id-uploads
+
+- Severity: Warning
+- ID: `lov_db_storage_objects_owner_unbound_v1_da2e8d0ce80b01a1`
+- Refers to: `storage|objects|Anyone can upload ID files`
+- Description: On its own, this file storage rule lets anyone upload files into id-uploads without keeping each person's uploads apart from other people's files.
+
+## 14. Anyone can add any record to analytics_events
+
+- Severity: Info
+- ID: `lov_db_rls_tautology_permissive_v1_1af2a0d0fc66b073`
+- Refers to: `public|analytics_events`
+- Description: An access rule on analytics_events lets anyone add any record to it without any check on what it contains.
+
+## 15. Anyone can read every record in home_weather_settings
+
+- Severity: Info
+- ID: `lov_db_rls_tautology_permissive_v1_828f0db9b692320d`
+- Refers to: `public|home_weather_settings`
+- Description: An access rule on home_weather_settings lets anyone read every record in it, with no limit on which ones they can see.
+
+## 16. Anyone can read every record in services
+
+- Severity: Info
+- ID: `lov_db_rls_tautology_permissive_v1_e84214287abaff5e`
+- Refers to: `public|services`
+- Description: An access rule on services lets anyone read every record in it, with no limit on which ones they can see.
+
+## 17. A rule lets anyone list files in contact-attachments
+
+- Severity: Info
+- ID: `lov_db_storage_objects_owner_unbound_v1_89eeffb3bd24a244`
+- Refers to: `storage|objects|Anyone can view attachments`
+- Description: Files in contact-attachments are already public to anyone with a link, and this rule also lets anyone list the files it covers there.
+
+## 18. A rule lets anyone list files in avatars
+
+- Severity: Info
+- ID: `lov_db_storage_objects_owner_unbound_v1_93064a4d9f19a1e7`
+- Refers to: `storage|objects|Anyone can view avatars`
+- Description: Files in avatars are already public to anyone with a link, and this rule also lets anyone list the files it covers there.
+
+## 19. A rule lets anyone list files in permit-question-images
+
+- Severity: Info
+- ID: `lov_db_storage_objects_owner_unbound_v1_a34216499d4f9bdf`
+- Refers to: `storage|objects|Anyone can view question images`
+- Description: Files in permit-question-images are already public to anyone with a link, and this rule also lets anyone list the files it covers there.
+
+## 20. A rule lets anyone list files in media
+
+- Severity: Info
+- ID: `lov_db_storage_objects_owner_unbound_v1_ecc86828288d9f3e`
+- Refers to: `storage|objects|Anyone can view media files`
+- Description: Files in media are already public to anyone with a link, and this rule also lets anyone list the files it covers there.
+
+## Next step
+
+Approving this does nothing by itself. Tell me which findings to fix or accept as intended (for example, public high scores).
