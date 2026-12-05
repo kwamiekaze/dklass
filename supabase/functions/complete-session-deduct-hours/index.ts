@@ -9,6 +9,44 @@ interface RequestBody {
   session_id: string;
 }
 
+// Road test passed: one congratulations email to the student with a Google review ask.
+// Safe to call more than once; the idempotency key keeps it to a single email per session.
+async function sendRoadTestPassedEmail(client: any, supabaseUrl: string, serviceKey: string, session: any) {
+  try {
+    if (session?.session_type !== "testing") return;
+    const { data: res } = await client
+      .from("road_test_results")
+      .select("result")
+      .eq("session_id", session.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (res?.result !== "passed") return;
+    const [{ data: student }, { data: instructor }] = await Promise.all([
+      client.from("profiles").select("email, first_name, full_name").eq("id", session.student_id).maybeSingle(),
+      client.from("profiles").select("first_name, full_name").eq("id", session.instructor_id).maybeSingle(),
+    ]);
+    if (!student?.email) return;
+    const first = (p: any) => (p?.first_name || p?.full_name || "").trim().split(/\s+/)[0] || undefined;
+    const dateLabel = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" })
+      .format(new Date(session.starts_at));
+    const testCenter = session.dds_location ? String(session.dds_location).split(" - ")[0].trim() : undefined;
+    const r = await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceKey}` },
+      body: JSON.stringify({
+        templateName: "road-test-passed",
+        recipientEmail: student.email,
+        idempotencyKey: `road-test-passed-${session.id}`,
+        templateData: { recipientName: first(student), dateLabel, testCenter, instructorName: first(instructor) },
+      }),
+    });
+    if (!r.ok) console.error("road-test-passed email failed:", r.status, await r.text());
+  } catch (e) {
+    console.error("road-test-passed email error:", e);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
@@ -116,6 +154,8 @@ Deno.serve(async (req: Request) => {
         .eq("id", session.student_id)
         .single();
 
+      await sendRoadTestPassedEmail(serviceClient, supabaseUrl, supabaseServiceKey, session);
+
       return new Response(
         JSON.stringify({
           success: true,
@@ -197,6 +237,8 @@ Deno.serve(async (req: Request) => {
       .select("hours_remaining")
       .eq("id", session.student_id)
       .single();
+
+    await sendRoadTestPassedEmail(serviceClient, supabaseUrl, supabaseServiceKey, updatedSession || session);
 
     return new Response(
       JSON.stringify({

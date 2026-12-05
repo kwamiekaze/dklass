@@ -19,6 +19,7 @@ import { template as adminNewIntakeSubmission } from './admin-new-intake-submiss
 import { template as scheduleProposal } from './schedule-proposal.tsx'
 import { template as lessonPartiallyCompleted } from './lesson-partially-completed.tsx'
 import { template as lessonsScheduledBatch } from './lessons-scheduled-batch.tsx'
+import { template as roadTestPassed } from './road-test-passed.tsx'
 
 
 
@@ -56,4 +57,5 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'schedule-proposal': scheduleProposal,
   'lesson-partially-completed': lessonPartiallyCompleted,
   'lessons-scheduled-batch': lessonsScheduledBatch,
+  'road-test-passed': roadTestPassed,
 }
