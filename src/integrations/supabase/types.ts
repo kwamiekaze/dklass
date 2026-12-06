@@ -3135,6 +3135,7 @@ export type Database = {
         Args: { p_report_card_id: string }
         Returns: boolean
       }
+      can_view_profile_media: { Args: { _owner: string }; Returns: boolean }
       can_view_student_full_schedule: {
         Args: { _student_id: string; _viewer_id: string }
         Returns: boolean
@@ -3652,6 +3653,18 @@ export type Database = {
           status: string
           subject: string
           template_name: string
+        }[]
+      }
+      get_game_leaderboard: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          difficulty: string
+          display_name: string
+          grade: string
+          is_mine: boolean
+          level_id: string
+          player_key: string
+          score: number
         }[]
       }
       get_my_sessions: {

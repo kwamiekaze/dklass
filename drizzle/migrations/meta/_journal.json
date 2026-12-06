@@ -78,6 +78,13 @@
       "when": 1796509133540,
       "tag": "0010_tighten_profile_media_analytics_public_leaderboard",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796519647586,
+      "tag": "0011_security_clean",
+      "breakpoints": true
     }
   ]
 }
