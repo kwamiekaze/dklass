@@ -1,4 +1,3 @@
-/// <reference types="npm:@types/react@18.3.1" />
 import * as React from 'npm:react@18.3.1'
 import { template as lessonScheduled } from './lesson-scheduled.tsx'
 import { template as lessonCancelled } from './lesson-cancelled.tsx'
