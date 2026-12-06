@@ -714,6 +714,17 @@ export function LessonRating({
                 {existingFeedback && (
                   <p className={cn("mt-3 text-xs sm:text-sm italic", isDark ? "text-foreground/70" : "report-text-sweep")}>"{existingFeedback}"</p>
                 )}
+                {/* Same Google review invite as 5 stars, so reviews are never asked for only from happy students */}
+                <p className={cn("mt-4 text-xs sm:text-sm leading-relaxed", isDark ? "text-muted-foreground" : "report-text-sweep")}>
+                  {t('rating.publicReviewInvite')}
+                </p>
+                <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noopener noreferrer" className="block mt-3">
+                  <Button variant="outline" className="w-full min-h-[44px] gap-2 text-sm">
+                    <Star className="h-4 w-4" />
+                    {t('rating.leaveGoogleReview')}
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Button>
+                </a>
                 <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
                   <Button variant="ghost" size="sm" onClick={startEditing} className="text-xs gap-1 text-muted-foreground hover:text-foreground">
                     <Pencil className="h-3 w-3" /> {t('rating.editFeedback')}

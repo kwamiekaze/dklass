@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Calendar, Clock, CheckCircle, XCircle, User, AlertTriangle, FileText, MessageSquare, Loader2, Phone, ClipboardCheck, Pencil } from "lucide-react";
+import { Calendar, Clock, CheckCircle, XCircle, User, AlertTriangle, FileText, MessageSquare, Loader2, Phone, ClipboardCheck, Pencil, Mail } from "lucide-react";
 import { format, parseISO, differenceInMinutes } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
@@ -62,6 +62,29 @@ export function SessionCalendar({ sessions, userRole, onSessionUpdate, defaultVi
   const [profileModalUserId, setProfileModalUserId] = useState<string | null>(null);
   const [roadTestModalOpen, setRoadTestModalOpen] = useState(false);
   const [roadTestResults, setRoadTestResults] = useState<Record<string, { result: string; notes: string | null }>>({});
+  // Road test follow up email: two taps to send (arm, then confirm), then the sent log refreshes.
+  const [followUpArmed, setFollowUpArmed] = useState<string | null>(null);
+  const [followUpSending, setFollowUpSending] = useState(false);
+  const [sentEmailsKey, setSentEmailsKey] = useState(0);
+  const sendRoadTestFollowUp = async (sessionId: string) => {
+    if (followUpArmed !== sessionId) {
+      setFollowUpArmed(sessionId);
+      setTimeout(() => setFollowUpArmed((cur) => (cur === sessionId ? null : cur)), 5000);
+      return;
+    }
+    setFollowUpArmed(null);
+    setFollowUpSending(true);
+    const { data, error } = await supabase.functions.invoke('send-road-test-follow-up', { body: { sessionId } });
+    setFollowUpSending(false);
+    setSentEmailsKey((k) => k + 1);
+    if (error || (data as any)?.error) {
+      let msg = (data as any)?.error || error?.message || 'Send failed';
+      try { const ctx = await (error as any)?.context?.json?.(); if (ctx?.error) msg = ctx.error; } catch { /* ignore */ }
+      toast({ title: 'Email not sent', description: msg, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Email sent', description: `Sent to ${(data as any)?.recipient ?? 'the student'}.` });
+  };
   const [intakePreviewOpen, setIntakePreviewOpen] = useState(false);
   const [intakePreviewProfile, setIntakePreviewProfile] = useState<any>(null);
 
@@ -809,6 +832,27 @@ export function SessionCalendar({ sessions, userRole, onSessionUpdate, defaultVi
                     </Link>
                   )}
 
+                  {/* Road test follow up email: same Google review invite for every result */}
+                  {selectedSession.session_type === 'testing' && selectedSession.status === 'completed' && roadTestResults[selectedSession.id] &&
+                    (isStaffOrAdmin || (userRole === 'instructor' && selectedSession.instructor_id === user?.id)) && (
+                    <div className="space-y-1">
+                      <Button
+                        variant={followUpArmed === selectedSession.id ? 'default' : 'outline'}
+                        className="w-full min-h-[44px] gap-2"
+                        disabled={followUpSending}
+                        onClick={() => sendRoadTestFollowUp(selectedSession.id)}
+                      >
+                        {followUpSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                        {followUpArmed === selectedSession.id
+                          ? 'Tap again to send'
+                          : roadTestResults[selectedSession.id].result === 'passed' ? 'Send Congrats Email' : 'Send Thank You Email'}
+                      </Button>
+                      <p className="text-[11px] text-muted-foreground text-center">
+                        {roadTestResults[selectedSession.id].result === 'passed' ? 'Congratulations' : 'Encouragement'} plus an invite to leave an honest Google review.
+                      </p>
+                    </div>
+                  )}
+
                   {/* DDS location + Sent Emails for road tests (staff/instructor) */}
                   {selectedSession.session_type === 'testing' && (isStaffOrAdmin || userRole === 'instructor') && (
                     <div className="space-y-2">
@@ -818,7 +862,7 @@ export function SessionCalendar({ sessions, userRole, onSessionUpdate, defaultVi
                           <div className="font-medium">{(selectedSession as any).dds_location}</div>
                         </div>
                       )}
-                      <RoadTestSentEmails sessionId={selectedSession.id} />
+                      <RoadTestSentEmails sessionId={selectedSession.id} refreshKey={sentEmailsKey} />
                     </div>
                   )}
 

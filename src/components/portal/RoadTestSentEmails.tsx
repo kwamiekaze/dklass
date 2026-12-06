@@ -16,9 +16,10 @@ interface RoadTestEmail {
 
 interface Props {
   sessionId: string;
+  refreshKey?: number;
 }
 
-export function RoadTestSentEmails({ sessionId }: Props) {
+export function RoadTestSentEmails({ sessionId, refreshKey = 0 }: Props) {
   const [emails, setEmails] = useState<RoadTestEmail[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -37,7 +38,7 @@ export function RoadTestSentEmails({ sessionId }: Props) {
       }
     })();
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, refreshKey]);
 
   if (loading) return null;
   if (emails.length === 0) return null;
