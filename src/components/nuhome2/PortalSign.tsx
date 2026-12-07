@@ -5,7 +5,8 @@ import { usePortalAuth } from "@/hooks/usePortalAuth";
 
 /**
  * The portal sign: the twin of the PARKING sign (ParkingSign.tsx), same navy-and-gold glass, same blink, same size, on the right just below it.
- * It is there only for someone who is already signed in, and it opens their own dashboard (admin, instructor or student), by the same rule as the Portal item of the menu.
+ * It is always there. Signed in, it opens their own dashboard (admin, instructor or student), by the same rule as the Portal item of the menu.
+ * Signed out, it opens the login page (which links to sign up), and after login the login page sends them to their own dashboard.
  * The PARKING sign comes and goes with the school car, so this one is placed from the header's bottom edge with the parking sign's height reserved, and takes the parking sign's width when that is on screen.
  */
 const PARK_H = 54, GAP = 10;
@@ -16,7 +17,6 @@ export function PortalSign() {
   const [top, setTop] = useState(150 + PARK_H + GAP), [minW, setMinW] = useState(0);
   const signedIn = !!user && !isLoading;
   useEffect(() => {
-    if (!signedIn) return;
     let raf = 0, last = 0;
     const tick = (now: number) => {
       if (now - last > 120) {
@@ -33,11 +33,11 @@ export function PortalSign() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [signedIn]);
+  }, []);
   const btn = useRef<HTMLButtonElement>(null);
-  useBlinkSync(btn, [signedIn]);
-  if (!signedIn) return null;
+  useBlinkSync(btn, []);
   const go = () => {
+    if (!signedIn) return navigate("/login");
     if (!isApproved && role !== "admin" && role !== "instructor") return navigate("/pending-approval");
     navigate(role === "admin" ? "/admin" : role === "instructor" ? "/instructor" : "/student");
   };
