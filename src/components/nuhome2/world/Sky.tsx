@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { NightCtx, radialTexture, rng } from './theme';
+import { useEdition } from './preview/edition';
 import { atmo } from './atmosphere';
 
 const R = 92;
@@ -56,6 +57,7 @@ export function SkyDome({ lite = false }: { lite?: boolean }) {
         #endif
         col *= 1.0 - uDeep * uMix * .62; col = mix(col, uOver * (.86 + .24 * (1.0 - h)), uCl); gl_FragColor = vec4(col,1.0); }`,
   }), [lite]);
+  useEdition('sky', mat);
   const over = useMemo(() => ({ d: new THREE.Color('#b9c1cb'), n: new THREE.Color('#0c1024'), s: new THREE.Color('#5d636d') }), []);
   useFrame(({ clock }) => {
     const u = mat.uniforms, m = mix.current, L = atmo.look;
@@ -210,7 +212,7 @@ function sunArt() {
   g.fillRect(-.45, .83, .9, .24);
   [-1, 1].forEach(sx => { g.save(); g.translate(sx * 1.95 - sx * .55, 1.15); g.rotate(sx * .5); g.fillStyle = 'rgba(143,134,184,.75)'; g.fillRect(-.45, -.08, .9, .16); g.restore(); });
   g.strokeStyle = '#b5541f'; g.lineWidth = .34; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
-  for (let k = 0; k <= 24; k++) { const a = Math.PI + (k / 24) * Math.PI * .8, x = 1.85 * Math.cos(a), y = -.9 + 1.85 * Math.sin(a); k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  for (let k = 0; k <= 24; k++) { const a = Math.PI + (k / 24) * Math.PI * .8, x = 1.85 * Math.cos(a), y = -.9 + 1.85 * Math.sin(a); if (k) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
   g.fillStyle = 'rgba(255,156,138,.55)'; [-1, 1].forEach(sx => { g.beginPath(); g.arc(sx * 3.5, -.6, .62, 0, Math.PI * 2); g.fill(); });
   return c;
 }

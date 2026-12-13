@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
+import { EditionContext } from './preview/edition';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
 import * as THREE from 'three';
@@ -38,6 +39,8 @@ export function Rig({ stage, reducedMotion, skipIntro, onIntroDone }: { stage: n
   const introT = q.get('introT') !== null ? Number(q.get('introT')) : null;      // ?introT=30 freezes the opening shot at 30 seconds (for checking)
   const parkT = q.get('parkT') !== null ? Number(q.get('parkT')) : null;         // ?parkT=40 freezes the parallel-parking drive at 40 seconds (for checking)
   const mode = useRef<Mode>(parkT !== null ? 'park' : shotQ !== null ? 'cinema' : introT !== null ? 'intro' : reducedMotion || hasStage ? 'fly' : skipIntro ? 'pan' : 'intro');
+  const edition = useContext(EditionContext);
+  const reveal = useRef(edition && !reducedMotion && !skipIntro && !hasCam && !q.has('introFrom') && introT === null ? 4.6 : 0);
   const started = useRef(false);
   const cut = useRef({ pos: 0, idx: -1, t: 0, consumed: cinema.beatCuts, order: [] as number[], list: [] as Shot[], narrow: false });
   if (!started.current) { started.current = true; if (mode.current === 'intro') { intro.t = introT ?? Number(q.get('introFrom') ?? 0); intro.t3 = T_GO; intro.done = false; } else parkCarNow(); if (parkT !== null) { const pk = q.get('park'), from = q.get('parkFrom'); if (from === 'box') park.loc = 'box'; if (from === 'entry') park.loc = 'entry'; if (pk === 'turn') park.loc = 'bay'; if (pk === 'back') park.loc = 'line'; if (pk === 'exit') park.loc = from === 'entry' || from === 'box' || from === 'bay' || from === 'line' || from === 'front' ? from : 'rear'; startPark(pk === 'bay' || pk === 'turn' || pk === 'back' || pk === 'exit' || pk === 'enter' ? pk : 'parallel'); park.t = parkT; if (parkT >= parkTotal()) finishPark(); } }   // ?park=bay (&parkFrom=box) picks the other drive
@@ -105,7 +108,9 @@ export function Rig({ stage, reducedMotion, skipIntro, onIntroDone }: { stage: n
     // shadows refresh every frame while the car rolls (its shadow must move with it), every other frame once nothing moves
     gl.shadowMap.autoUpdate = false; if (carMoving() || parkMoving() || g.frames % 2 === 0) gl.shadowMap.needsUpdate = true;
     if (park.phase === 'run' && parkT === null) { park.t += Math.min(Math.max(g.dt, 1 / 250), .05); if (park.t >= parkTotal()) finishPark(); }
-    if (!intro.done && introT === null && !introHold.v) { intro.t += Math.min(Math.max(g.dt, 1 / 250), .05); if (intro.t >= intro.t3 + T_DRIVE && intro.t >= T_END) intro.done = true; }
+    if (reveal.current > 0 && mode.current === 'intro' && !introHold.v) {
+      reveal.current = Math.max(0, reveal.current - Math.min(delta, .1));
+    } else if (!intro.done && introT === null && !introHold.v) { intro.t += Math.min(Math.max(g.dt, 1 / 250), .05); if (intro.t >= intro.t3 + T_DRIVE && intro.t >= T_END) intro.done = true; }
   }, -5);
   useFrame((state, delta) => {
     if (!controls) return;
@@ -124,7 +129,7 @@ export function Rig({ stage, reducedMotion, skipIntro, onIntroDone }: { stage: n
     const glide = (p: THREE.Vector3) => { p.x += Math.sin(time * .9) * .03; p.y += Math.sin(time * .7 + 1) * .025; p.z += Math.sin(time * .8 + 2) * .03; };
     const fovTo = (f: number, k = .08) => { if (Math.abs(persp.fov - f) > .01) { persp.fov += (f - persp.fov) * k; persp.updateProjectionMatrix(); } };
     if (m === 'intro') {
-      const pose = introAt(intro.t, narrow);
+      const pose = edition && reveal.current > 0 ? edition.arrival(1 - reveal.current / 4.6, narrow) : introAt(intro.t, narrow);
       camera.position.set(...pose.p); controls.target.set(...pose.l); camera.lookAt(controls.target);
       if (Math.abs(persp.fov - pose.fov) > .005) { persp.fov = pose.fov; persp.updateProjectionMatrix(); }
       if (introT === null && intro.t >= T_END) { mode.current = 'pan'; panClock.current = 0; }

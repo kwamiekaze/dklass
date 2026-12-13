@@ -1,9 +1,10 @@
 import './calm';   // no specular flicker at any distance: must load before any material compiles
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei';
+import { Environment, Lightformer, OrbitControls, PerformanceMonitor, useProgress } from '@react-three/drei';
 import * as THREE from 'three';
 import { XMAS } from './season';
+import { EditionContext, type Edition } from './preview/edition';
 import { Estate } from './Estate';
 import { Butterflies } from './Butterflies';
 import { Clouds, Moon, ShootingStars, SkyDome, Stars, Sun, skyAnchor } from './Sky';
@@ -17,7 +18,7 @@ import { parkMoving } from './park';
 
 export type Theme = 'day' | 'night';
 export type SceneProps = {
-  stage: number; theme: Theme; open: boolean; reducedMotion: boolean; skipIntro: boolean;
+  edition?: Edition; stage: number; theme: Theme; open: boolean; reducedMotion: boolean; skipIntro: boolean;
   onReady: () => void; onIntroDone: () => void; onLost: () => void;
 };
 
@@ -80,30 +81,55 @@ function SkyFollow({ children }: { children: React.ReactNode }) {
   return <group ref={n => { skyAnchor.current = n; }}>{children}</group>;
 }
 
-function World({ quality, shadow, ...p }: Omit<SceneProps, 'onReady' | 'onLost'> & { quality: Quality; shadow: number; onTier: () => void; onUp: () => void }) {
+function World({ quality, shadow, ...p }: Omit<SceneProps, 'onLost'> & { quality: Quality; shadow: number; onTier: () => void; onUp: () => void }) {
   const { onTier, theme } = p as typeof p & { onTier: () => void };
   const night = theme === 'night';
   const mix = useRef(night ? 1 : 0);
   const lite = quality.lite;
+  const Details = p.edition?.Details;
+  const studio = p.edition && night ? .42 : 1;
   return <NightCtx.Provider value={mix}>
     <PerformanceMonitor ms={350} iterations={8} flipflops={3} onDecline={onTier} onIncline={p.onUp} />
     <ThemeDriver night={night} mix={mix} shadow={shadow} />
     <Environment resolution={lite ? 128 : 256}>
       <EnvSky night={night} />
-      <Lightformer intensity={2.2} position={[0, 8, 4]} scale={[24, 10, 1]} />
-      <Lightformer intensity={1.8} color={night ? '#9db4ff' : '#fff0d8'} position={[-12, 3, 6]} scale={[18, 7, 1]} />
-      <Lightformer intensity={1.3} color="#ffe2a0" position={[12, 3, 8]} scale={[16, 6, 1]} />
-      <Lightformer intensity={1.9} color="#fff0d0" position={[0, 4, 22]} rotation-y={Math.PI} scale={[44, 9, 1]} />
+      <Lightformer intensity={2.2 * studio} position={[0, 8, 4]} scale={[24, 10, 1]} />
+      <Lightformer intensity={1.8 * studio} color={night ? '#9db4ff' : '#fff0d8'} position={[-12, 3, 6]} scale={[18, 7, 1]} />
+      <Lightformer intensity={1.3 * studio} color="#ffe2a0" position={[12, 3, 8]} scale={[16, 6, 1]} />
+      <Lightformer intensity={1.9 * studio} color="#fff0d0" position={[0, 4, 22]} rotation-y={Math.PI} scale={[44, 9, 1]} />
     </Environment>
-    <SkyFollow><SkyDome lite={lite} /><Stars count={lite ? 2600 : 6000} /><ShootingStars />
-    <Sun position={[40, 36, -74]} /><Moon position={[30, 32, -66]} />
-    <Clouds count={lite ? 12 : 22} /></SkyFollow>
-    <Suspense fallback={null}><Estate quality={quality} open={p.open} /></Suspense>
-    {!XMAS && <Butterflies count={lite ? 5 : 9} />}
-    <Weather lite={lite} />
-    <Rig stage={p.stage} reducedMotion={p.reducedMotion} skipIntro={p.skipIntro} onIntroDone={p.onIntroDone} />
+    <EditionContext.Provider value={p.edition}>
+      <SkyFollow><SkyDome lite={lite} /><Stars count={lite ? 2600 : 6000} /><ShootingStars />
+      <Sun position={[40, 36, -74]} /><Moon position={[30, 32, -66]} />
+      <Clouds count={lite ? 12 : 22} /></SkyFollow>
+      <Suspense fallback={null}>
+        <Estate quality={quality} open={p.open} />
+        {Details && <Details lite={lite} reducedMotion={p.reducedMotion} />}
+        {p.edition && <PreviewReady onReady={p.onReady} />}
+      </Suspense>
+      {!XMAS && <Butterflies count={lite ? 5 : 9} />}
+      <Weather lite={lite} />
+      <Rig stage={p.stage} reducedMotion={p.reducedMotion} skipIntro={p.skipIntro} onIntroDone={p.onIntroDone} />
+    </EditionContext.Provider>
     <OrbitControls makeDefault enablePan enableZoom zoomSpeed={.7} panSpeed={.6} rotateSpeed={.55} minDistance={1} maxDistance={120} minPolarAngle={.1} maxPolarAngle={1.9} enableDamping dampingFactor={.07} target={[0, 5, -17.5]} />
   </NightCtx.Provider>;
+}
+
+// Each GLB has its own Suspense boundary. Hold the still until the fleet
+// has settled, with a deadline for a stalled model on a weak connection.
+function PreviewReady({ onReady }: { onReady: () => void }) {
+  const active = useProgress(s => s.active);
+  const frames = useRef(0), elapsed = useRef(0), done = useRef(false);
+  useFrame((_, dt) => {
+    if (done.current) return;
+    elapsed.current += dt;
+    frames.current = active ? 0 : frames.current + 1;
+    if (frames.current >= 4 || elapsed.current > 7) {
+      done.current = true;
+      onReady();
+    }
+  });
+  return null;
 }
 
 function Ready({ onReady }: { onReady: () => void }) {
@@ -129,7 +155,17 @@ export default function Scene({ onReady, onLost, ...rest }: SceneProps) {
   // the pixel ratio is the only thing that adapts: a notch down when frames drop, a notch back up when they recover (never during the first seconds)
   const cap = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, typeof window !== 'undefined' && window.innerWidth < 900 ? 1.5 : quality.dpr[1]);
   const [level, setLevel] = useState(0);
-  const dprNow = Math.max(1, +(cap * (1 - .17 * level)).toFixed(2));
+  // Limit the physical framebuffer on large Retina displays and small GPUs.
+  const [area, setArea] = useState(() => typeof window === 'undefined' ? 1 : window.innerWidth * window.innerHeight);
+  useEffect(() => {
+    if (!rest.edition) return;
+    const resize = () => setArea(window.innerWidth * window.innerHeight);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [rest.edition]);
+  const pixels = quality.lite ? 700000 : quality.tier === 'mid' ? 1700000 : 3300000;
+  const pixelCap = rest.edition ? Math.sqrt(pixels / Math.max(1, area)) : cap;
+  const dprNow = Math.max(rest.edition ? Math.min(.8, pixelCap) : 1, +(Math.min(cap, pixelCap) * (1 - .17 * level)).toFixed(2));
   const born = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
   // a pixel ratio change resizes the canvas, which costs a frame: it waits until the car is not rolling, so the drive never hitches
   const pend = useRef(0);
@@ -137,7 +173,7 @@ export default function Scene({ onReady, onLost, ...rest }: SceneProps) {
   const down = () => { if (carMoving() || parkMoving()) pend.current = 1; else apply(1); };
   const up = () => { if (performance.now() - born.current <= 8000) return; if (carMoving() || parkMoving()) pend.current = -1; else apply(-1); };
   const narrow = typeof window !== 'undefined' && (window.innerWidth < 700 || window.innerWidth / window.innerHeight < .8);
-  const k0 = introAt(0, narrow);
+  const k0 = rest.edition && !rest.skipIntro ? rest.edition.arrival(0, narrow) : introAt(0, narrow);
   const lost = useRef(onLost);
   useEffect(() => { lost.current = onLost; }, [onLost]);
   return <Canvas
@@ -152,8 +188,8 @@ export default function Scene({ onReady, onLost, ...rest }: SceneProps) {
     }}
     fallback={<div />}
   >
-    <World {...rest} quality={quality} shadow={fixed.shadow} onTier={down} onUp={up} />
-    <Ready onReady={onReady} />
+    <World {...rest} onReady={onReady} quality={quality} shadow={fixed.shadow} onTier={down} onUp={up} />
+    {!rest.edition && <Ready onReady={onReady} />}
     <SettleDpr pend={pend} apply={apply} />
   </Canvas>;
 }

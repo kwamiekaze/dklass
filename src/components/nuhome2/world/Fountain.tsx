@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NightCtx, rng } from './theme';
+import { useEdition } from './preview/edition';
 import { palette } from './palette';
 import { dressedStone, tiled } from './surfaces';
 
@@ -37,6 +38,7 @@ export function Fountain({ position, mobile, scale = 1 }: { position: [number, n
   const normal = useMemo(noiseTexture, []);
   const streaks = useMemo(streakTexture, []);
   const water = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#6fbad0', roughness: .06, metalness: .1, clearcoat: 1, transparent: true, opacity: .9, normalMap: normal, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: 1.6, emissive: '#3aa0d0', emissiveIntensity: .05 }), [normal]);
+  useEdition('water', water);
   const sheet = useMemo(() => new THREE.MeshBasicMaterial({ map: streaks, transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false, color: '#e8f6ff', toneMapped: false }), [streaks]);
   const drop = useMemo(() => new THREE.MeshBasicMaterial({ color: '#f2fbff', transparent: true, opacity: .8, toneMapped: false }), []);
   const G = useMemo(() => ({

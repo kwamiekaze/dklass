@@ -8,7 +8,6 @@ import { STALLS } from '../src/components/nuhome2/world/cast.ts';
 import { SOLIDS, clearance, GROUND } from '../src/components/nuhome2/world/colliders.ts';
 const MIN = Number(process.env.MIN ?? .55);
 let fail = 0;
-const PARKED = { hero: [11, 5.5], camry: [0, -6], corolla: [-5.5, -6], civic: [8.25, -6], elantra: [-16.5, -6], sentra: [-13.75, 5.5] };
 for (const [id, st] of Object.entries(STALLS)) {
   setStall(st);
   let worst = { d: 1e9, n: '', t: 0 }, bad = [];
@@ -19,17 +18,14 @@ for (const [id, st] of Object.entries(STALLS)) {
   }
   // the car: a 4.6 x 1.9 m body along its heading, tested against the parked cars of the row (not its own) and the fixed solids on the lot
   let carWorst = 9, carAt0 = 0;
-  const others = Object.entries(PARKED).filter(([k]) => k !== id).map(([, v]) => v);
+  // The moving car's own stall is vacant. Match the current fleet assignment in cast.ts.
+  const others = Object.entries(STALLS).filter(([k]) => k !== id).map(([, seat]) => [seat.x, seat.z]);
   for (let t = T_GO; t <= T_PARKED; t += .05) {
     const c = carAt(t, T_GO), cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
-    for (const [ox, oz] of others) for (const [lx, lz] of [[-2.3, 0], [0, 0], [2.3, 0], [-2.3, .95], [2.3, .95], [-2.3, -.95], [2.3, -.95]]) {
-      const px = c.x + lx * cs - lz * sn * -1 * 0 + (lx * 0), pz = c.z; // placeholder, replaced below
-      void px; void pz;
-    }
     for (const [ox, oz] of others) {
       // rectangle-rectangle distance by sampling the moving car's corners and centre line against the parked car's footprint (4.6 x 1.9, nose along z)
       for (let a = -2.3; a <= 2.3; a += .575) for (const b of [-.95, 0, .95]) {
-        const wx = c.x + a * Math.cos(c.yaw) + b * Math.sin(c.yaw) * -1 * -1 * 0 + b * Math.sin(c.yaw), wz = c.z - a * Math.sin(c.yaw) + b * Math.cos(c.yaw);
+        const wx = c.x + a * cs + b * sn, wz = c.z - a * sn + b * cs;
         const dx = Math.max(Math.abs(wx - ox) - .95, 0), dz = Math.max(Math.abs(wz - oz) - 2.3, 0), d = Math.hypot(dx, dz);
         if (d < carWorst) { carWorst = d; carAt0 = t; }
       }

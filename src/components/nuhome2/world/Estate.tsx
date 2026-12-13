@@ -1,3 +1,4 @@
+import { useEdition } from './preview/edition';
 import { useContext, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -63,6 +64,8 @@ export function Estate({ quality, open, children }: { quality: Quality; open: bo
     m.customProgramCacheKey = () => 'lawn';
     return XMAS ? snowOn(m, .42, .16, 'lawnSnow') : m; }, [lawnTex]);
   const lotMat = useMemo(() => new THREE.MeshStandardMaterial({ map: lotTexture(lite), normalMap: tiled(grain, 84, 36), normalScale: new THREE.Vector2(.55, .55), color: '#ffffff', roughness: .86 }), [lite, grain]);
+  useEdition('drive', asphalt, lotMat);
+  useEdition('grass', lawnMat);
   const dayC = useMemo(() => new THREE.Color('#d2d2d6'), []), nightC = useMemo(() => new THREE.Color('#55556a'), []), white = useMemo(() => new THREE.Color('#f4f7ff'), []);
   useFrame(() => {
     const m = mix.current;

@@ -5,6 +5,7 @@ import { NightCtx, rng } from './theme';
 import { Plant } from './Plants';
 import { Hedge, type HedgePlant } from './Lot';
 import { leafCard, leafCardMaterial } from './Grounds';
+import { useEdition } from './preview/edition';
 import { Halo, carvedRow, carvedWord, facetedStar, goldMat } from './Signage';
 import { atmo } from './atmosphere';
 import { XMAS } from './season';
@@ -206,6 +207,11 @@ export function Building({ position, lite, open }: { position: [number, number, 
   const cavityGold = useMemo(() => { const m = goldMat(); m.side = THREE.BackSide; return m; }, []);
   const signStone = useMemo(() => { const m = stone(12.8, 1.7).clone(); m.emissiveIntensity = .02; return m; }, []);      // eslint-disable-line react-hooks/exhaustive-deps
   const archStone = useMemo(() => { const m = stone(10.6, 3).clone(); m.emissiveIntensity = .02; return m; }, []);        // eslint-disable-line react-hooks/exhaustive-deps
+  useEdition('stone', wallMat, pavMat, baseMat, M.dress, M.trim);
+  useEdition('enamel', signStone, archStone);
+  useEdition('gilding', signGold, cavityGold);
+  useEdition('glass', glass.office, glass.tv, glass.meeting, glass.hall, glass.lobby);
+  useEdition('slate', M.roof);
   const word = useMemo(() => carvedWord('DRIVINGKLASS', 10.6, 12.76, 1.66, -.5, .16, .07, lite ? 4 : 8), [lite]);
   const stars = useMemo(() => carvedRow([.46, .58, .86, .58, .46], 1.45, [-.16, -.05, 0, -.05, -.16], .2), []);
   const archBody = useMemo(() => { const g = new THREE.ExtrudeGeometry(archShape, { depth: .75, bevelEnabled: false }); g.computeVertexNormals(); return g; }, [archShape]);

@@ -109,6 +109,7 @@ const App = () => (
                     <Routes>
                       {/* Public Routes */}
                       <Route path="/" element={<NuHome2 />} />
+                      <Route path="/gpt" element={<NuHome2 key="gpt" season="main" preview />} />
                       {/* the Christmas homepage, previewed here until it goes on the homepage (world/season.ts) */}
                       <Route path="/xmas" element={<NuHome2 key="xmas" season="xmas" />} />
                       <Route path="/nuhome2" element={<Nuhome2Redirect />} />

@@ -447,3 +447,12 @@
 .n2-pop-card { background: linear-gradient(180deg, rgba(255, 246, 222, .07), rgba(255, 246, 222, .03)); }
 .n2-pop-card:hover { background: linear-gradient(180deg, rgba(255, 246, 222, .12), rgba(255, 246, 222, .06)); }
 .n2-pop-card > a, .n2-pop-card > button { margin-top: auto; }
+
+/* The /gpt preview keeps a complete view behind the canvas through loading and context loss. */
+.n2-page[data-preview] .n2-estate-still { width: 100%; height: 100%; object-fit: cover; }
+.n2-page[data-preview] .n2-hero { text-shadow: 0 1px 4px #050d1c, 0 2px 14px #050d1c; }
+.n2-page[data-preview] .n2-hero::before { background: radial-gradient(ellipse at 31% 50%, rgba(2,9,24,.72), transparent 66%); }
+.n2-page[data-preview] .n2-exit { background: linear-gradient(140deg, rgba(15,44,87,.97), rgba(3,12,37,.91)); }
+@media (max-aspect-ratio: 9/20) {
+  .n2-page[data-preview] .n2-estate-still { position: absolute; top: 7%; height: 86%; }
+}

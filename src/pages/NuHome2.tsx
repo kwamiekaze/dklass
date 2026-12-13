@@ -29,7 +29,8 @@ import "@/components/nuhome2/nuhome2.css";
 import "@/components/nuhome2/header.css";
 
 // The 3D world loads on its own so the page shell, copy and packages paint first.
-const Scene = lazy(() => import("@/components/nuhome2/world/Scene"));
+const PreviewScene = lazy(() => import("@/components/nuhome2/world/preview/PreviewScene"));
+const HomeScene = lazy(() => import("@/components/nuhome2/world/Scene"));
 
 const FONT_HREF =
   "https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Italianno&family=Poppins:wght@400;500;600;700;800&display=swap";
@@ -75,8 +76,14 @@ class SceneBoundary extends Component<{ onFail: () => void; children: ReactNode 
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-function hasWebGL() {
-  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
+function hasWebGL(requireV2 = false) {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2");
+    if (!requireV2) return !!(gl || c.getContext("webgl"));
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch { return false; }
 }
 
 /**
@@ -85,7 +92,8 @@ function hasWebGL() {
  */
 /** True once the home page has shown in this page load: a refresh resets it, moving around the app does not. */
 const INTRO_SEEN = { v: false };
-export default function NuHome2({ season: forced }: { season?: Season } = {}) {
+export default function NuHome2({ season: forced, preview = false }: { season?: Season; preview?: boolean } = {}) {
+  const Scene = preview ? PreviewScene : HomeScene;
   const season = forced ?? (typeof window === "undefined" ? "main" : seasonFor(window.location.pathname));
   const copy = season === "xmas" ? { ...BRAND, ...XMAS_COPY } : BRAND;
   const { theme: pref, resolvedTheme, setTheme } = useTheme();
@@ -101,10 +109,10 @@ export default function NuHome2({ season: forced }: { season?: Season } = {}) {
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [msgOpen, setMsgOpen] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => preview && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const [open, setOpen] = useState(() => openOverride() ?? georgiaOpen());
   const [touched, setTouched] = useState(false);
-  const gl = useMemo(() => (typeof document === "undefined" ? true : hasWebGL()), []);
+  const gl = useMemo(() => (typeof document === "undefined" ? true : hasWebGL(preview)), [preview]);
   const skipIntro = useMemo(() => {
     if (q.get("intro") === "0" || q.get("stage") !== null) return true;
     return INTRO_SEEN.v;                              // coming back to the page inside the app skips it; a refresh (a new page load) plays it
@@ -123,6 +131,14 @@ export default function NuHome2({ season: forced }: { season?: Season } = {}) {
   }, [splashOn, warm, gl, lost]);
   const onFadeStart = useCallback(() => { introHold.v = false; setSplashDone(true); }, []);
   const onSplashDone = useCallback(() => setSplashOn(false), []);
+  useEffect(() => {
+    if (!preview) return;
+    const tag = document.createElement("meta");
+    tag.name = "robots";
+    tag.content = "noindex";
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [preview]);
   const packages = useMemo(() => getPackagesSortedByPosition(), []);
 
   useEffect(() => {
@@ -165,17 +181,19 @@ export default function NuHome2({ season: forced }: { season?: Season } = {}) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const goHome = useCallback(() => { window.location.assign("/"); }, []);   // the wheel refreshes the home page, opening shot included
+  const goHome = useCallback(() => { window.location.assign(preview ? "/gpt" : "/"); }, [preview]);   // the wheel refreshes the home page, opening shot included
   const onIntroDone = useCallback(() => { /* nothing to remember: the next page load plays it again */ }, []);
   const scrollDown = useCallback(() => window.scrollTo({ top: window.innerHeight * 0.92, behavior: "smooth" }), []);
   const toContact = useCallback(() => document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" }), []);
 
   return (
-    <div className="n2-page" data-theme={night ? "night" : "day"} data-season={season}>
+    <div className="n2-page" data-preview={preview || undefined} data-theme={night ? "night" : "day"} data-season={season}>
       <main className="n2-experience" data-pop={sheet || msgOpen ? "true" : "false"}>
-        <div className="n2-poster" aria-hidden="true" />
+        <div className="n2-poster" aria-hidden="true">
+          {preview && <img src={night ? "/estate-night.webp" : "/estate-day.webp"} alt="" className="n2-estate-still" />}
+        </div>
         {gl && !lost && (
-          <div className="n2-scene" aria-hidden="true" onPointerDown={() => setTouched(true)}>
+          <div className="n2-scene" style={preview ? { opacity: ready ? 1 : 0, transition: "opacity .45s" } : undefined} aria-hidden="true" onPointerDown={() => setTouched(true)}>
             <SceneBoundary onFail={() => setLost(true)}>
               <Suspense fallback={null}>
                 <Scene stage={stage} theme={night ? "night" : "day"} open={open} reducedMotion={reducedMotion} skipIntro={skipIntro}
@@ -216,9 +234,9 @@ export default function NuHome2({ season: forced }: { season?: Season } = {}) {
             <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}><defs><linearGradient id="n2h-star" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe9a6" /><stop offset=".5" stopColor="#e5b84a" /><stop offset="1" stopColor="#b8841f" /></linearGradient></defs></svg>
           </div>
         </header>
-        <ExitSign />
+        {(!preview || (gl && !lost)) && <ExitSign />}
         <SteeringCaption />
-        <ParkingSign />
+        {(!preview || (gl && !lost)) && <ParkingSign />}
         <PortalSign />
         <WeatherAdmin />
         <RecenterButton />
@@ -248,13 +266,13 @@ export default function NuHome2({ season: forced }: { season?: Season } = {}) {
             <ChevronUp size={12} strokeWidth={2.5} aria-hidden="true" /><ChevronDown size={12} strokeWidth={2.5} aria-hidden="true" />
           </div>
         </div>
-        <div className="n2-drag" data-show={splashDone && !touched}>DRAG TO ORBIT · SCROLL TO ZOOM</div>
+        <div className="n2-drag" data-show={splashDone && !touched && (!preview || (gl && !lost))}>DRAG TO ORBIT · SCROLL TO ZOOM</div>
 
         {sheet && <PackagesPopup packages={packages} onClose={() => setSheet(false)} />}
         {msgOpen && <MessagePopup onClose={() => setMsgOpen(false)} />}
 
         {lost && gl && (
-          <div className="n2-lost" role="alert"><p>The 3D world paused to save your battery.</p>
+          <div className="n2-lost" role="alert"><p>{preview ? "The 3D world paused." : "The 3D world paused to save your battery."}</p>
             <button type="button" className="n2-btn n2-btn--gold" onClick={() => window.location.reload()}>Reload</button></div>
         )}
 
