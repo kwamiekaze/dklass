@@ -78,22 +78,47 @@ export function Grass({ count }: { count: number }) {
 }
 
 let leafTex: THREE.CanvasTexture | null = null;
-/** A cluster of individual leaves on a transparent card, used for every tree and bush. */
-export function leafCluster() {
-  if (leafTex) return leafTex;
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; const r = rng(123);
-  for (let i = 0; i < 230; i++) {
-    const a = r() * Math.PI * 2, q = Math.pow(r(), .6) * S * .43, x = S / 2 + Math.cos(a) * q, y = S / 2 + Math.sin(a) * q * .9;
-    const l = 70 + r() * 70; const sh = Math.floor(l);
+/**
+ * A soft canopy cluster on a transparent card, used for every tree and bush. The old card was hundreds of tiny leaves of wildly different
+ * brightness with a dark vein on each: a salt-and-pepper pattern that turns into grain as soon as a leaf is smaller than a pixel. This one
+ * is built as a body first (a solid, softly shaded disc), then fewer and larger leaves of nearly the same tone on top, ragged only at the
+ * rim. At every distance the texture averages to a smooth, slightly mottled green instead of noise.
+ */
+function canopyTexture(seed: number, leaves: number, rim: number): THREE.CanvasTexture {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; const r = rng(seed);
+  // the body: solid through the middle, fading out toward the edge so the cut-out outline is smooth
+  const body = g.createRadialGradient(S / 2, S / 2, S * .06, S / 2, S / 2, S * .46);
+  body.addColorStop(0, 'rgba(104,104,104,1)'); body.addColorStop(.62, 'rgba(100,100,100,1)'); body.addColorStop(.86, 'rgba(96,96,96,.6)'); body.addColorStop(1, 'rgba(92,92,92,0)');
+  g.fillStyle = body; g.beginPath(); g.arc(S / 2, S / 2, S * .46, 0, Math.PI * 2); g.fill();
+  // leaves: large and close in tone (98 to 140), no veins, a few more of them toward the rim to break up the outline
+  for (let i = 0; i < leaves; i++) {
+    const a = r() * Math.PI * 2, q = Math.pow(r(), .5) * S * .45, x = S / 2 + Math.cos(a) * q, y = S / 2 + Math.sin(a) * q * .92;
+    const l = Math.floor(84 + r() * 40);
     g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2);
-    g.fillStyle = `rgb(${sh},${sh},${sh})`; g.beginPath(); g.ellipse(0, 0, 9 + r() * 7, 4 + r() * 3, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke();
+    g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, 18 + r() * 14, 8 + r() * 6, 0, 0, Math.PI * 2); g.fill();
     g.restore();
   }
-  // brighter leaves on the top edge for a sunlit rim
-  for (let i = 0; i < 70; i++) { const a = -Math.PI * (.1 + r() * .8), q = S * (.3 + r() * .13), x = S / 2 + Math.cos(a) * q, y = S / 2 + Math.sin(a) * q * .9; g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.fillStyle = `rgb(${200 + r() * 55},${200 + r() * 55},${190 + r() * 50})`; g.beginPath(); g.ellipse(0, 0, 8 + r() * 5, 3.5 + r() * 2, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-  leafTex = new THREE.CanvasTexture(c); leafTex.colorSpace = THREE.SRGBColorSpace; leafTex.anisotropy = 4;
-  return leafTex;
+  // soft clumps of light and shade across the body (broad, so they read as the crown's volume at any distance and never as grain)
+  g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 9; i++) {
+    const x = S * (.22 + r() * .56), y = S * (.22 + r() * .56), rad = S * (.12 + r() * .1), light = i % 2 === 0, gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, light ? 'rgba(170,170,170,.5)' : 'rgba(40,40,40,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  // a gentle sunlit rim along the top, soft and low in contrast (it used to be a ring of near-white specks)
+  for (let i = 0; i < rim; i++) {
+    const a = -Math.PI * (.1 + r() * .8), q = S * (.28 + r() * .14), x = S / 2 + Math.cos(a) * q, y = S / 2 + Math.sin(a) * q * .9;
+    const l = Math.floor(132 + r() * 32);
+    g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.fillStyle = `rgb(${l},${l},${l - 6})`; g.beginPath(); g.ellipse(0, 0, 17 + r() * 10, 7 + r() * 4, 0, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  return t;
+}
+/** A cluster of leaves on a transparent card, used for every tree and bush. */
+export function leafCluster() {
+  if (leafTex) return leafTex;
+  return (leafTex = canopyTexture(123, 90, 26));
 }
 
 let cardGeo: THREE.BufferGeometry | null = null;
@@ -109,19 +134,10 @@ export function leafCard() {
 let cardMat: THREE.MeshStandardMaterial | null = null;
 /** The one leaf material every hedge, topiary and planter shares. */
 let sprayTex: THREE.CanvasTexture | null = null;
-/** A spray of small clipped leaves for hedges and topiary: even in tone (the plant's own colour does the shading), dense in the middle, ragged at the edge. */
+/** A soft spray of clipped leaves for hedges and topiary: even in tone (the plant's own colour does the shading), solid in the middle, ragged only at the edge. */
 function leafSpray() {
   if (sprayTex) return sprayTex;
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; const r = rng(321);
-  for (let i = 0; i < 420; i++) {
-    const a = r() * Math.PI * 2, q = Math.pow(r(), .55) * S * .46, x = S / 2 + Math.cos(a) * q, y = S / 2 + Math.sin(a) * q, l = Math.floor(118 + r() * 62 + (i / 420) * 40);
-    g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2);
-    g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, 6 + r() * 5, 3 + r() * 2.2, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-6, 0); g.lineTo(6, 0); g.stroke();
-    g.restore();
-  }
-  sprayTex = new THREE.CanvasTexture(c); sprayTex.colorSpace = THREE.SRGBColorSpace; sprayTex.anisotropy = 4;
-  return sprayTex;
+  return (sprayTex = canopyTexture(321, 70, 0));
 }
 export function leafCardMaterial() { return (cardMat ??= softFoliage(new THREE.MeshStandardMaterial({ map: leafSpray(), alphaTest: .42, side: THREE.DoubleSide, roughness: .82, metalness: 0 }))); }
 /**
@@ -186,7 +202,7 @@ export function Trees({ list, clumps }: { list: TreeSpec[]; clumps: number }) {
         }
         d.position.set(t.x + px, py, t.z + pz); d.rotation.set((r() - .5) * 1.2, r() * 6.28, (r() - .5) * 1.2); d.scale.set(sz, sz, sz); d.updateMatrix(); f.setMatrixAt(n, d.matrix);
         const up = (py - th) / (4.5 * t.s);
-        if (t.kind === 'blossom') c.set(['#fff6f0', '#ffe9ef', '#ffffff', '#fbe3c8', '#fff0f4'][Math.floor(r() * 5)]).multiplyScalar(.75 + depth * .3 + up * .1);
+        if (t.kind === 'blossom') c.set(['#fff6f0', '#ffe9ef', '#ffffff', '#fbe3c8', '#fff0f4'][Math.floor(r() * 5)]).multiplyScalar((.75 + depth * .3 + up * .1) * 1.3);
         else c.copy(base!).offsetHSL((r() - .5) * .04, (r() - .5) * .08, (r() - .5) * .06 + depth * .1 + up * .08 - .06);
         f.setColorAt(n, c); n++;
       }
