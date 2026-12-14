@@ -693,6 +693,29 @@ export function LessonRating({
                     {t('rating.submitFeedback')}
                   </Button>
                 </div>
+
+                {/* Google review invite is offered for every rating right away, no private feedback required first */}
+                <div className="mt-5 pt-5 border-t border-primary/15">
+                  <p className={cn("text-xs sm:text-sm leading-relaxed mb-3", isDark ? "text-muted-foreground" : "report-text-sweep")}>
+                    {t('rating.publicReviewInvite')}
+                  </p>
+                  <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noopener noreferrer" className="block">
+                    <Button
+                      className={cn(
+                        "w-full min-h-[48px] gap-2 font-semibold text-sm sm:text-base tracking-wide",
+                        "bg-gradient-to-r from-primary via-primary to-primary/90",
+                        "hover:from-primary/90 hover:via-primary hover:to-primary",
+                        "text-primary-foreground shadow-lg",
+                        "transition-all duration-300 hover:shadow-xl hover:scale-[1.02]",
+                        isDark && "shadow-[0_4px_20px_-4px_hsl(var(--primary)/0.5)]"
+                      )}
+                    >
+                      <Star className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
+                      {t('rating.leaveGoogleReview')}
+                      <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </Button>
+                  </a>
+                </div>
               </div>
             )}
 
@@ -719,10 +742,19 @@ export function LessonRating({
                   {t('rating.publicReviewInvite')}
                 </p>
                 <a href={GOOGLE_REVIEW_URL} target="_blank" rel="noopener noreferrer" className="block mt-3">
-                  <Button variant="outline" className="w-full min-h-[44px] gap-2 text-sm">
-                    <Star className="h-4 w-4" />
+<Button
+                    className={cn(
+                      "w-full min-h-[48px] gap-2 font-semibold text-sm sm:text-base tracking-wide",
+                      "bg-gradient-to-r from-primary via-primary to-primary/90",
+                      "hover:from-primary/90 hover:via-primary hover:to-primary",
+                      "text-primary-foreground shadow-lg",
+                      "transition-all duration-300 hover:shadow-xl hover:scale-[1.02]",
+                      isDark && "shadow-[0_4px_20px_-4px_hsl(var(--primary)/0.5)]"
+                    )}
+                  >
+                    <Star className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
                     {t('rating.leaveGoogleReview')}
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    <ExternalLink className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </Button>
                 </a>
                 <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
