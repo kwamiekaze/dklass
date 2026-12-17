@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.permit_documents_student_source_uniq;

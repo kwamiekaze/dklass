@@ -85,6 +85,13 @@
       "when": 1796519647586,
       "tag": "0011_security_clean",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797530863295,
+      "tag": "0012_permit_documents_history",
+      "breakpoints": true
     }
   ]
 }
