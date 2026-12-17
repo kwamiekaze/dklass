@@ -254,39 +254,22 @@ export function PermitViewerModal({
 
     // Upsert into permit_documents
     const { data: authData } = await supabase.auth.getUser();
-    const { error: upsertError } = await supabase
-      .from("permit_documents")
-      .upsert(
-        {
-          student_id: userId,
-          bucket: PERMITS_BUCKET,
-          file_path: filePath,
-          file_name: foundFile.name,
-          mime_type: mimeType,
-          source: "storage_repair",
-          status: "pending_review",
-          uploaded_by: authData.user?.id || null,
-        },
-        { onConflict: "student_id,source", ignoreDuplicates: false }
-      );
-
-    if (upsertError) {
-      // Try inserting without onConflict if the constraint doesn't exist
-      const { error: insertError } = await supabase.from("permit_documents").insert({
-        student_id: userId,
-        bucket: PERMITS_BUCKET,
-        file_path: filePath,
-        file_name: foundFile.name,
-        mime_type: mimeType,
-        source: "storage_repair",
-        status: "pending_review",
-        uploaded_by: authData.user?.id || null,
-      });
-      if (insertError) {
-        toast({ title: "Error", description: insertError.message, variant: "destructive" });
-        setLocating(false);
-        return;
-      }
+    // Linked as a new current document; older ones become history.
+    const { error: insertError } = await supabase.from("permit_documents").insert({
+      student_id: userId,
+      bucket: PERMITS_BUCKET,
+      file_path: filePath,
+      file_name: foundFile.name,
+      mime_type: mimeType,
+      source: "storage_repair",
+      status: "pending_review",
+      is_current: true,
+      uploaded_by: authData.user?.id || null,
+    });
+    if (insertError && !/duplicate|unique/i.test(insertError.message)) {
+      toast({ title: "Error", description: insertError.message, variant: "destructive" });
+      setLocating(false);
+      return;
     }
 
     // Also update profiles.permit_file_url for consistency

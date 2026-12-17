@@ -295,12 +295,9 @@ function IntakeFormContent({ isAdminEdit = false }: { isAdminEdit?: boolean }) {
           status: "pending_review",
           is_current: true,
         } as any;
-        const { error: docErr } = await supabase.from("permit_documents").upsert(row, { onConflict: "student_id,source", ignoreDuplicates: false });
-        if (docErr) {
-          console.warn("permit document upsert failed, retrying as insert", docErr);
-          const { error: insErr } = await supabase.from("permit_documents").insert(row);
-          if (insErr && !/duplicate|unique/i.test(insErr.message)) throw insErr;
-        }
+        // Each upload is its own row; the database marks older ones as history (not current).
+        const { error: docErr } = await supabase.from("permit_documents").insert(row);
+        if (docErr && !/duplicate|unique/i.test(docErr.message)) throw docErr; // same file already recorded
       }
 
       // Split full name into first/last for backward compat

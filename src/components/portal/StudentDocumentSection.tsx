@@ -104,6 +104,7 @@ export function StudentDocumentSection({ studentId, isOwnProfile, isStaffOrAdmin
       if (uploadError) throw uploadError;
 
       // Insert document record (trigger will mark previous as not current)
+      const { data: authData } = await supabase.auth.getUser();
       const { error: insertError } = await supabase
         .from('permit_documents')
         .insert({
@@ -116,7 +117,7 @@ export function StudentDocumentSection({ studentId, isOwnProfile, isStaffOrAdmin
           source: 'profile_upload',
           status: 'pending_review',
           is_current: true,
-          uploaded_by: studentId,
+          uploaded_by: authData.user?.id ?? studentId,
           bucket: 'permits',
         });
 
