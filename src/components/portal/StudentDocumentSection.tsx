@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Upload, Camera, FileText, Eye, Loader2, CheckCircle, Archive, Clock, Download } from "lucide-react";
+import { Upload, Camera, FileText, Eye, Loader2, CheckCircle, Archive, Clock, Download, XCircle } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { PermitPreview } from "./PermitPreview";
 import { findPermitForStudent } from "@/lib/permitDocuments";
 import { format, parseISO } from "date-fns";
@@ -150,6 +151,29 @@ export function StudentDocumentSection({ studentId, isOwnProfile, isStaffOrAdmin
     }
   };
 
+  // Staff review right here (approve / reject), same fields as the permit queue and View Permits.
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+  const reviewDoc = async (doc: DocumentRecord, status: 'approved' | 'rejected', note?: string) => {
+    setReviewingId(doc.id);
+    const { data: auth } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from('permit_documents')
+      .update({ status, reviewed_by: auth.user?.id ?? null, reviewed_at: new Date().toISOString(), review_note: note?.trim() || null })
+      .eq('id', doc.id);
+    setReviewingId(null);
+    if (error) {
+      toast({ title: "Could not save review", description: error.message, variant: "destructive" });
+      return;
+    }
+    setRejectingId(null);
+    setRejectNote("");
+    toast({ title: status === 'approved' ? "Document approved" : "Document rejected" });
+    fetchDocuments();
+    onDocumentUploaded?.();
+  };
+
   const currentDocs = documents.filter(d => d.is_current);
   const archivedDocs = documents.filter(d => !d.is_current);
   const canUpload = isOwnProfile || isStaffOrAdmin;
@@ -244,7 +268,44 @@ export function StudentDocumentSection({ studentId, isOwnProfile, isStaffOrAdmin
             </h4>
             <div className="space-y-2">
               {currentDocs.map((doc) => (
-                <DocumentRow key={doc.id} doc={doc} onView={setPreviewDoc} onDownload={handleDownload} isCurrent />
+                <div key={doc.id} className="space-y-2">
+                  <DocumentRow doc={doc} onView={setPreviewDoc} onDownload={handleDownload} isCurrent />
+                  {isStaffOrAdmin && (
+                    rejectingId === doc.id ? (
+                      <div className="flex flex-col gap-2 p-2.5 rounded-lg border border-red-500/30 bg-red-500/5">
+                        <Input
+                          value={rejectNote}
+                          onChange={(e) => setRejectNote(e.target.value)}
+                          placeholder="Reason (optional, for staff records)"
+                          maxLength={300}
+                          className="min-h-[44px] text-sm"
+                        />
+                        <div className="flex gap-2">
+                          <Button variant="destructive" className="flex-1 min-h-[44px] gap-1.5" disabled={reviewingId === doc.id} onClick={() => reviewDoc(doc, 'rejected', rejectNote)}>
+                            {reviewingId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
+                            Confirm Reject
+                          </Button>
+                          <Button variant="outline" className="min-h-[44px]" onClick={() => { setRejectingId(null); setRejectNote(""); }}>Cancel</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        {doc.status !== 'approved' && (
+                          <Button className="flex-1 min-h-[44px] gap-1.5 bg-green-600 hover:bg-green-700 text-white" disabled={reviewingId === doc.id} onClick={() => reviewDoc(doc, 'approved')}>
+                            {reviewingId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                            Approve
+                          </Button>
+                        )}
+                        {doc.status !== 'rejected' && (
+                          <Button variant="outline" className="flex-1 min-h-[44px] gap-1.5 border-red-500/40 text-red-600 hover:bg-red-500/10" disabled={reviewingId === doc.id} onClick={() => setRejectingId(doc.id)}>
+                            <XCircle className="h-4 w-4" />
+                            Reject
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  )}
+                </div>
               ))}
             </div>
           </div>
